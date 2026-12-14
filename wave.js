@@ -1,61 +1,78 @@
-// 파도 스케치 1단계
-// 끌어당기는 힘(Attractor)이 물을 위로 끌어올리며 좌우로 움직여서 파도가 만들어지고,
-// 밀어내는 힘(Repeller)이 오른쪽 해안에서 파도를 부딪히며 튕겨냅니다.
+// 파도 스케치 2단계 : 달과 바위
+// 달(끌어당기는 힘)이 물을 끌어올리고, 바위(밀어내는 힘)가 물을 부딪혀 튕겨냅니다.
 
-let system; // 파티클들을 담아두는 곳 (바다)
-let attractor; // 끌어당기는 힘: 물을 위로 끌어올려 파도의 봉우리를 만듦
-let repeller; // 밀어내는 힘: 해안에 부딪힌 물을 튕겨냄
+let system; // 물방울들을 담아두는 곳
+let moon; // 끌어당기는 힘 (마우스를 따라오는 달)
+let rock; // 밀어내는 힘 (오른쪽 아래 바위)
+let moonStarted = false; // 마우스를 아직 움직이지 않았는지 기억
+// 진짜 달 사진 (파일을 그냥 열어도 불러올 수 있게 Image를 사용)
+let moonImg = new Image();
+moonImg.src = "assets/moon.png";
 
 function setup() {
   createCanvas(720, 420);
 
-  // 파티클은 바다 아래쪽(수면)에서 태어남
+  // 물방울은 바다 아래쪽(수면)에서 태어남
   system = new ParticleSystem(createVector(360, 405));
 
-  // 끌어당기는 힘: 수면 위(하늘 쪽)에 있고, draw에서 좌우로 움직임
-  attractor = new Attractor(createVector(360, 230), 0.045);
+  // 달: 처음에는 화면 가운데 위쪽에 있음
+  moon = new Attractor(createVector(430, 200), 0.05);
 
-  // 밀어내는 힘: 오른쪽 아래(해안가)에 위치
-  repeller = new Repeller(createVector(660, 380), 0.2, 120);
+  // 바위: 오른쪽 아래 해안가에 있음
+  rock = new Repeller(createVector(650, 400), 0.22, 130);
+}
+
+// 마우스를 한 번이라도 움직이면 달이 마우스를 따라가기 시작함
+function mouseMoved() {
+  moonStarted = true;
 }
 
 function draw() {
-  background(5, 20, 45, 40); // 어두운 바다 배경, 살짝만 지워서 잔상이 남게 함
+  if (!moonImg.complete) return; // 사진이 준비되기 전에는 기다림
 
-  // 1. 끌어당기는 힘을 좌우로 천천히 움직임 -> 파도가 밀려왔다 밀려나는 느낌
-  attractor.position.x = 360 + sin(frameCount * 0.02) * 200;
-  attractor.position.y = 230 + sin(frameCount * 0.03) * 15; // 위아래로 살짝 출렁임
+  background(2, 6, 16, 50); // 깊은 밤바다. 아주 천천히 지워져서 빛의 궤적이 남음
 
-  attractor.display();
-  repeller.display();
+  // 1. 달이 향할 목표 지점 정하기
+  let target;
+  if (moonStarted) {
+    target = createVector(mouseX, mouseY); // 마우스가 있는 곳
+  } else {
+    target = createVector(360 + sin(frameCount * 0.01) * 180, 200); // 가만히 두면 스스로 흐름
+  }
+  target.y = constrain(target.y, 80, 300); // 달은 바다 위(하늘)에만 머무름
+  moon.position.lerp(target, 0.04); // 한 번에 확 가지 않고 부드럽게 따라감
 
-  // 2. 해수면(아래쪽) 여기저기에서 새 파티클이 태어남
-  for (let i = 0; i < 6; i++) {
+  // 2. 바위 (물에 잠긴 실루엣)
+  rock.display();
+
+  // 3. 해수면 여기저기에서 물방울이 태어남
+  for (let i = 0; i < 5; i++) {
     let pos = createVector(random(width), 405);
-    let vel = createVector(random(-0.3, 0.3), random(-1.5, -0.5));
+    let vel = createVector(random(-0.2, 0.2), random(-1.2, -0.4));
     system.addParticle(pos, vel);
   }
 
-  // 3. 모든 파티클에 힘을 적용
+  // 4. 모든 물방울에 힘을 적용
   for (let p of system.particles) {
-    p.applyForce(createVector(0.035, 0)); // 파도가 오른쪽으로 흘러가는 힘
-    p.applyForce(attractor.calculateForce(p)); // 위로 끌어당김
-    p.applyForce(repeller.calculateForce(p)); // 해안 근처면 튕겨냄
+    p.applyForce(createVector(0.02, 0)); // 아주 약한 바닷물의 흐름
+    p.applyForce(moon.calculateForce(p)); // 달이 끌어당김
+    p.applyForce(rock.calculateForce(p)); // 바위가 밀어냄
   }
 
-  // 4. 파티클을 움직이고 그림
+  // 5. 물방울과 달을 그림
   system.run();
+  moon.display();
 
-  // 안내 글자
+  // 6. 안내 글자
   noStroke();
-  fill(180, 210, 240, 220);
+  fill(170, 200, 235, 120);
   textAlign(CENTER);
-  textSize(14);
-  text(
-    "파도 1단계 : 파란 원(끌어당김)이 파도를 끌어올리고, 빨간 원(밀어냄)이 부딪혀 튕겨냅니다",
-    width / 2,
-    30
-  );
+  textSize(13);
+  if (moonStarted) {
+    text("달이 물을 당기고, 바위가 물을 밀어냅니다", width / 2, 30);
+  } else {
+    text("마우스를 움직여 달을 불러보세요", width / 2, 30);
+  }
 }
 
 // 파티클 하나 (물방울 하나)
@@ -65,7 +82,7 @@ class Particle {
     this.velocity = velocity.copy();
     this.position = position.copy();
     this.lifespan = 255; // 수명: 255에서 시작해서 0이 되면 사라짐
-    this.w = random(3, 7); // 물방울 크기
+    this.w = random(1.5, 3.5); // 물방울 크기
   }
 
   run() {
@@ -82,13 +99,16 @@ class Particle {
     this.velocity.add(this.acceleration);
     this.velocity.mult(0.95); // 물의 저항: 속도가 조금씩 줄어듦
     this.position.add(this.velocity);
-    this.lifespan -= 1; // 서서히 투명해지며 사라짐
+    this.lifespan -= 0.8; // 아주 천천히 옅어지며 사라짐
     this.acceleration = createVector(0, 0);
   }
 
   display() {
     noStroke();
-    fill(120, 200, 255, this.lifespan); // 파란 물방울
+    // 살아 있는 동안은 달빛을 받아 밝게, 수명이 다할수록 짙은 파랑으로
+    let c = lerpColor(color(80, 140, 210), color(200, 225, 255), this.lifespan / 255);
+    c.setAlpha(this.lifespan * 0.45); // 너무 밝지 않게 은은하게
+    fill(c);
     ellipse(this.position.x, this.position.y, this.w, this.w);
   }
 
@@ -120,14 +140,14 @@ class ParticleSystem {
   }
 }
 
-// 끌어당기는 힘
+// 끌어당기는 힘 (달)
 class Attractor {
   constructor(position, strength) {
     this.position = position.copy();
     this.strength = strength;
   }
 
-  // 파티클을 자기 쪽으로 당기는 힘을 계산
+  // 물방울을 자기 쪽으로 당기는 힘을 계산
   calculateForce(p) {
     let force = p5.Vector.sub(this.position, p.position);
     force.setMag(this.strength);
@@ -135,13 +155,33 @@ class Attractor {
   }
 
   display() {
-    noFill();
-    stroke(120, 200, 255, 150);
-    ellipse(this.position.x, this.position.y, 26, 26);
+    let ctx = drawingContext; // 그림을 직접 그리는 도구
+    let x = this.position.x;
+    let y = this.position.y;
+    let r = 36; // 달의 반지름 (사진 크기 72의 절반)
+
+    // 1. 달 주변의 빛무리: 동그란 그라데이션으로 부드럽게 번지게 그림
+    let g = ctx.createRadialGradient(x, y, 2, x, y, 44);
+    g.addColorStop(0, "rgba(190,220,255,0.20)");
+    g.addColorStop(0.5, "rgba(120,170,240,0.05)");
+    g.addColorStop(1, "rgba(80,130,255,0)");
+    ctx.save();
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, 44, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. 진짜 달 사진: 달 모양 동그라미 안에서만 잘라서 그림
+    //    (그래야 사진의 네모난 검은 배경이 보이지 않음)
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(moonImg, x - 40, y - 40, 80, 80); // 달이 테두리까지 꽉 차게
+    ctx.restore();
   }
 }
 
-// 밀어내는 힘
+// 밀어내는 힘 (바위)
 class Repeller {
   constructor(position, strength, radius) {
     this.position = position.copy();
@@ -149,7 +189,7 @@ class Repeller {
     this.radius = radius;
   }
 
-  // 가까이 있는 파티클만 바깥으로 밀어냄
+  // 가까이 있는 물방울만 바깥으로 밀어냄
   calculateForce(p) {
     let force = p5.Vector.sub(p.position, this.position);
     let d = force.mag();
@@ -161,8 +201,21 @@ class Repeller {
   }
 
   display() {
+    // 물을 막아서는 바위 (꼭짓점을 이어서 그림)
+    fill(9, 16, 30);
+    stroke(110, 150, 200, 55); // 달빛이 스치는 바위 윗면
+    beginShape();
+    vertex(this.position.x - 130, this.position.y + 40);
+    vertex(this.position.x - 85, this.position.y - 10);
+    vertex(this.position.x - 30, this.position.y - 50);
+    vertex(this.position.x + 25, this.position.y - 42);
+    vertex(this.position.x + 80, this.position.y - 8);
+    vertex(this.position.x + 130, this.position.y + 40);
+    endShape(CLOSE);
+
+    // 힘이 미치는 범위 (아주 옅은 동그라미)
     noFill();
-    stroke(255, 130, 110, 150);
+    stroke(120, 160, 220, 18);
     ellipse(this.position.x, this.position.y, this.radius * 2, this.radius * 2);
   }
 }
