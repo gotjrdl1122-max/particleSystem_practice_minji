@@ -1,10 +1,12 @@
-// 호흡 스케치: 심장 모양 + 숨 참기
+// 호흡 스케치: 심장 모양 + 숨 참기 게이지
 // ↑ 들이쉬기, ↓ 내쉬기, Space 숨 참기
 
 let system; // 파티클들을 담아두는 곳
 let attractor; // 끌어당기는 힘 (들이쉴 때 강해짐)
 let repeller; // 밀어내는 힘 (내쉴 때 강해짐)
 let breath = 0; // -1(내쉼) ~ 1(들이쉼) 사이를 오가는 값
+let holdTime = 0; // 숨을 참은 시간 (프레임 단위)
+const MAX_HOLD = 300; // 60프레임 × 5초 = 300 (게이지가 꽉 차는 시간)
 
 function setup() {
   createCanvas(720, 420);
@@ -26,12 +28,16 @@ function draw() {
 
   if (holding) {
     // 숨 참기: breath 값을 그대로 유지함
+    holdTime += 1; // 참은 시간을 1프레임씩 늘림 (최대 5초)
   } else if (keyIsDown(UP_ARROW)) {
     breath += 0.02; // ↑ 들이쉬기: breath가 1 쪽으로 감
+    holdTime = 0; // 숨을 쉬면 게이지 초기화
   } else if (keyIsDown(DOWN_ARROW)) {
     breath -= 0.02; // ↓ 내쉬기: breath가 -1 쪽으로 감
+    holdTime = 0;
   } else {
     breath = breath * 0.98; // 아무 키도 안 누르면 천천히 원래대로 돌아감
+    holdTime = 0;
   }
   breath = constrain(breath, -1, 1); // -1 ~ 1 범위를 벗어나지 않게 함
 
@@ -75,7 +81,9 @@ function draw() {
   fill(200, 220, 255);
   textAlign(CENTER);
   textSize(16);
-  if (holding) {
+  if (holding && holdTime >= MAX_HOLD) {
+    text("5초! 이제 내쉬세요", 360, 40);
+  } else if (holding) {
     text("숨 참는 중...", 360, 40);
   } else if (breath > 0.05) {
     text("↑ 들이쉬는 중...", 360, 40);
@@ -83,6 +91,30 @@ function draw() {
     text("↓ 내쉬는 중...", 360, 40);
   } else {
     text("방향키로 숨을 조절해 보세요", 360, 40);
+  }
+
+  // 숨 참기 게이지바 (스페이스를 누르는 동안에만 보임)
+  if (holding) {
+    // 참은 시간을 막대 길이(0 ~ 240픽셀)로 바꿈
+    let barW = map(holdTime, 0, MAX_HOLD, 0, 240);
+    barW = constrain(barW, 0, 240); // 5초가 지나도 넘치지 않게 함
+
+    noFill();
+    stroke(80, 100, 130);
+    strokeWeight(1);
+    rect(240, 338, 240, 14, 7); // 게이지 틀
+
+    noStroke();
+    if (holdTime >= MAX_HOLD) {
+      fill(255, 110, 100); // 5초를 채우면 빨간색
+    } else {
+      fill(150, 210, 255); // 아직이면 파란색
+    }
+    rect(240, 338, barW, 14, 7); // 시간만큼 채워지는 막대
+
+    fill(220, 235, 255);
+    textSize(13);
+    text(nf(holdTime / 60, 1, 1) + "초 / 5초", 360, 330); // 남은 시간 표시
   }
 
   // 아래쪽에 사용 방법 표시
