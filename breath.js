@@ -1,5 +1,5 @@
-// 호흡 스케치 2단계: 키보드로 숨 조절하기
-// ↑ 방향키를 누르면 들이쉬기, ↓ 방향키를 누르면 내쉬기
+// 호흡 스케치 3단계: 숨 참기 추가
+// ↑ 들이쉬기, ↓ 내쉬기, Space 숨 참기
 
 let system; // 파티클들을 담아두는 곳
 let attractor; // 끌어당기는 힘 (들이쉴 때 강해짐)
@@ -20,13 +20,18 @@ function setup() {
 function draw() {
   background(0, 30);
 
-  // 방향키를 누르고 있으면 breath 값이 서서히 변함
-  if (keyIsDown(UP_ARROW)) {
+  // 스페이스바를 누르고 있으면 숨을 참음
+  // (p5 2.x에서는 숫자 32 대신 'Space'라는 이름으로 확인해야 함)
+  let holding = keyIsDown('Space');
+
+  if (holding) {
+    // 숨 참기: breath 값을 그대로 유지함
+  } else if (keyIsDown(UP_ARROW)) {
     breath += 0.02; // ↑ 들이쉬기: breath가 1 쪽으로 감
   } else if (keyIsDown(DOWN_ARROW)) {
     breath -= 0.02; // ↓ 내쉬기: breath가 -1 쪽으로 감
   } else {
-    breath = breath * 0.98; // 키를 떼면 숨을 참으며 천천히 원래대로 돌아감
+    breath = breath * 0.98; // 아무 키도 안 누르면 천천히 원래대로 돌아감
   }
   breath = constrain(breath, -1, 1); // -1 ~ 1 범위를 벗어나지 않게 함
 
@@ -36,8 +41,15 @@ function draw() {
 
   // 화면 가운데의 커졌다 작아지는 원 = 폐
   let r = map(breath, -1, 1, 30, 90); // 들이쉬면 커지고 내쉬면 작아짐
+  if (holding) {
+    r = r + sin(frameCount * 0.15) * 2; // 숨을 참는 동안 살짝 떨림
+  }
   noFill();
-  stroke(120, 200, 255, 120);
+  if (holding) {
+    stroke(200, 230, 255, 200); // 참는 동안은 더 밝게
+  } else {
+    stroke(120, 200, 255, 120);
+  }
   strokeWeight(2);
   ellipse(360, 210, r * 2, r * 2);
 
@@ -52,6 +64,9 @@ function draw() {
   for (let p of system.particles) {
     p.applyForce(attractor.calculateForce(p));
     p.applyForce(repeller.calculateForce(p));
+    if (holding) {
+      p.velocity.mult(0.95); // 숨을 참으면 파티클 움직임도 잠잠해짐
+    }
   }
 
   system.run();
@@ -61,7 +76,9 @@ function draw() {
   fill(200, 220, 255);
   textAlign(CENTER);
   textSize(16);
-  if (breath > 0.05) {
+  if (holding) {
+    text("숨 참는 중...", 360, 40);
+  } else if (breath > 0.05) {
     text("↑ 들이쉬는 중...", 360, 40);
   } else if (breath < -0.05) {
     text("↓ 내쉬는 중...", 360, 40);
@@ -72,7 +89,7 @@ function draw() {
   // 아래쪽에 사용 방법 표시
   textSize(13);
   fill(150, 170, 200);
-  text("↑ 누르면 들이쉬기   /   ↓ 누르면 내쉬기", 360, 405);
+  text("↑ 들이쉬기   /   ↓ 내쉬기   /   Space 숨 참기", 360, 405);
 }
 
 // 파티클 하나 (점 하나)
