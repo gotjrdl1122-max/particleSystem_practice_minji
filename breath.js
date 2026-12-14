@@ -1,4 +1,4 @@
-// 호흡 스케치 3단계: 숨 참기 추가
+// 호흡 스케치: 심장 모양 + 숨 참기
 // ↑ 들이쉬기, ↓ 내쉬기, Space 숨 참기
 
 let system; // 파티클들을 담아두는 곳
@@ -39,19 +39,19 @@ function draw() {
   attractor.strength = 0.02 + max(breath, 0) * 0.45;
   repeller.strength = 0.02 + max(-breath, 0) * 0.45;
 
-  // 화면 가운데의 커졌다 작아지는 원 = 폐
+  // 화면 가운데의 커졌다 작아지는 하트 = 심장
   let r = map(breath, -1, 1, 30, 90); // 들이쉬면 커지고 내쉬면 작아짐
   if (holding) {
     r = r + sin(frameCount * 0.15) * 2; // 숨을 참는 동안 살짝 떨림
   }
   noFill();
   if (holding) {
-    stroke(200, 230, 255, 200); // 참는 동안은 더 밝게
+    stroke(255, 170, 190, 220); // 참는 동안은 더 밝은 분홍
   } else {
-    stroke(120, 200, 255, 120);
+    stroke(255, 120, 140, 170);
   }
   strokeWeight(2);
-  ellipse(360, 210, r * 2, r * 2);
+  drawHeart(360, 210, r * 2); // 하트 그리기
 
   // 힘의 위치 표시 (힘을 직접 눈으로 보여줌)
   attractor.display();
@@ -90,6 +90,24 @@ function draw() {
   textSize(13);
   fill(150, 170, 200);
   text("↑ 들이쉬기   /   ↓ 내쉬기   /   Space 숨 참기", 360, 405);
+}
+
+// 심장 모양 그리기 (cx, cy = 심장 중심, s = 심장 크기)
+// 곡선(bezier) 4개를 이어 붙여서 하트를 그립니다.
+function drawHeart(cx, cy, s) {
+  let top = cy - s * 0.1; // 위쪽 가운데 오목한 점
+  let left = cx - s * 0.5; // 왼쪽 끝
+  let right = cx + s * 0.5; // 오른쪽 끝
+  let bottom = cy + s * 0.5; // 아래 뾰족한 점
+
+  // 위 가운데 → 왼쪽 볼록
+  bezier(cx, top, cx, cy - s * 0.5, left, cy - s * 0.5, left, cy - s * 0.1);
+  // 왼쪽 볼록 → 아래 뾰족한 끝
+  bezier(left, cy - s * 0.1, left, cy + s * 0.2, cx, cy + s * 0.4, cx, bottom);
+  // 아래 뾰족한 끝 → 오른쪽 볼록
+  bezier(cx, bottom, cx, cy + s * 0.4, right, cy + s * 0.2, right, cy - s * 0.1);
+  // 오른쪽 볼록 → 위 가운데
+  bezier(right, cy - s * 0.1, right, cy - s * 0.5, cx, cy - s * 0.5, cx, top);
 }
 
 // 파티클 하나 (점 하나)
