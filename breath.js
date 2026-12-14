@@ -11,8 +11,8 @@ const MAX_HOLD = 300; // 60프레임 × 5초 = 300 (게이지가 꽉 차는 시�
 function setup() {
   createCanvas(720, 420);
 
-  // 화면 아래쪽에서 파티클이 태어남
-  system = new ParticleSystem(createVector(360, 400));
+  // 파티클은 심장 둘레에서 태어남 (이 위치는 기본값)
+  system = new ParticleSystem(createVector(360, 210));
 
   // 두 힘 모두 화면 가운데에 있음
   attractor = new Attractor(createVector(360, 210), 0.05);
@@ -62,8 +62,14 @@ function draw() {
   // 밀어내는 힘의 범위 표시 (하트 중앙의 작은 원은 그리지 않음)
   repeller.display();
 
-  // 매 순간 파티클이 조금씩 생김
-  system.addParticle();
+  // 심장 둘레에서 파티클이 태어남
+  let angle = random(TWO_PI); // 0 ~ 360도 중 랜덤한 방향
+  let distance = r + random(10, 50); // 심장 테두리에서 조금 바깥쪽 거리
+  let spawnPos = createVector(
+    360 + cos(angle) * distance,
+    210 + sin(angle) * distance
+  );
+  system.addParticle(spawnPos);
 
   // 각 파티클에 두 힘을 모두 적용
   for (let p of system.particles) {
@@ -145,7 +151,7 @@ function drawHeart(cx, cy, s) {
 class Particle {
   constructor(position) {
     this.acceleration = createVector(0, 0);
-    this.velocity = createVector(random(-1, 1), random(-1, 0));
+    this.velocity = createVector(random(-0.5, 0.5), random(-0.5, 0.5));
     this.position = position.copy();
     this.lifespan = 255;
     this.w = random(4, 10);
@@ -163,6 +169,7 @@ class Particle {
 
   update() {
     this.velocity.add(this.acceleration);
+    this.velocity.mult(0.92); // 마찰: 속도가 조금씩 줄어 자연스럽게 움직임
     this.position.add(this.velocity);
     this.lifespan -= 2;
     this.acceleration = createVector(0, 0);
@@ -186,8 +193,13 @@ class ParticleSystem {
     this.particles = [];
   }
 
-  addParticle() {
-    this.particles.push(new Particle(this.origin));
+  addParticle(position) {
+    // 위치를 넘겨주면 그 자리에서, 안 넘기면 origin에서 태어남
+    if (position) {
+      this.particles.push(new Particle(position));
+    } else {
+      this.particles.push(new Particle(this.origin));
+    }
   }
 
   run() {
