@@ -19,11 +19,11 @@ function setup() {
   attractor = new Attractor(createVector(width / 2, height / 2), 0.045);
 
   // 2) 밀어내는 힘: 중심에 너무 가까운 입자를 바깥으로 밀어내기
-  //    (그래서 구름이 한 점에 뭉치지 않고 부풀어 오름)
-  repeller = new Repeller(createVector(width / 2, height / 2), 0.14, 70);
+  //    (그래서 구름이 한 점에 뭉치지 않고 둥글게 부풀어 오름)
+  repeller = new Repeller(createVector(width / 2, height / 2), 0.12, 30);
 
   // 시작할 때 입자를 미리 만들어 둠
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 150; i++) {
     system.addParticle();
   }
 }
@@ -62,7 +62,7 @@ class Particle {
     this.position.y += random(-50, 50);
 
     this.lifespan = 255;          // 수명 (서서히 사라짐)
-    this.size = random(16, 40);   // 구름 방울 크기
+    this.size = random(22, 48);   // 구름 방울 크기
   }
 
   run() {
@@ -91,7 +91,7 @@ class Particle {
   display() {
     noStroke();
     // 흰색 구름 방울 (수명이 줄수록 투명해짐)
-    fill(255, this.lifespan * 0.3);
+    fill(255, this.lifespan * 0.22);
     circle(this.position.x, this.position.y, this.size);
   }
 
