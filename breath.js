@@ -1,5 +1,5 @@
-// 호흡 스케치 1단계
-// 숨을 들이쉴 때는 끌어당기는 힘이, 내쉴 때는 밀어내는 힘이 커짐
+// 호흡 스케치 2단계: 키보드로 숨 조절하기
+// ↑ 방향키를 누르면 들이쉬기, ↓ 방향키를 누르면 내쉬기
 
 let system; // 파티클들을 담아두는 곳
 let attractor; // 끌어당기는 힘 (들이쉴 때 강해짐)
@@ -20,12 +20,19 @@ function setup() {
 function draw() {
   background(0, 30);
 
-  // sin은 -1 ~ 1을 부드럽게 반복함 (약 5초에 한 번 호흡)
-  breath = sin(frameCount * 0.02);
+  // 방향키를 누르고 있으면 breath 값이 서서히 변함
+  if (keyIsDown(UP_ARROW)) {
+    breath += 0.02; // ↑ 들이쉬기: breath가 1 쪽으로 감
+  } else if (keyIsDown(DOWN_ARROW)) {
+    breath -= 0.02; // ↓ 내쉬기: breath가 -1 쪽으로 감
+  } else {
+    breath = breath * 0.98; // 키를 떼면 숨을 참으며 천천히 원래대로 돌아감
+  }
+  breath = constrain(breath, -1, 1); // -1 ~ 1 범위를 벗어나지 않게 함
 
-  // 들이쉴 때(breath가 1에 가까움) 끌어당김은 세지고, 밀어냄은 약해짐
-  attractor.strength = map(breath, -1, 1, 0.02, 0.45);
-  repeller.strength = map(breath, -1, 1, 0.45, 0.02);
+  // 들이쉴 때만 끌어당기는 힘이 세지고, 내쉴 때만 밀어내는 힘이 세짐
+  attractor.strength = 0.02 + max(breath, 0) * 0.45;
+  repeller.strength = 0.02 + max(-breath, 0) * 0.45;
 
   // 화면 가운데의 커졌다 작아지는 원 = 폐
   let r = map(breath, -1, 1, 30, 90); // 들이쉬면 커지고 내쉬면 작아짐
@@ -49,16 +56,23 @@ function draw() {
 
   system.run();
 
-  // 지금이 들이쉬는 중인지, 내쉬는 중인지 글자로 알려줌
+  // 지금 숨 상태를 글자로 알려줌
   noStroke();
   fill(200, 220, 255);
   textAlign(CENTER);
   textSize(16);
-  if (breath > 0) {
-    text("들이쉬는 중...", 360, 40);
+  if (breath > 0.05) {
+    text("↑ 들이쉬는 중...", 360, 40);
+  } else if (breath < -0.05) {
+    text("↓ 내쉬는 중...", 360, 40);
   } else {
-    text("내쉬는 중...", 360, 40);
+    text("방향키로 숨을 조절해 보세요", 360, 40);
   }
+
+  // 아래쪽에 사용 방법 표시
+  textSize(13);
+  fill(150, 170, 200);
+  text("↑ 누르면 들이쉬기   /   ↓ 누르면 내쉬기", 360, 405);
 }
 
 // 파티클 하나 (점 하나)
