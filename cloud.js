@@ -5,9 +5,10 @@
 // 구름 덩어리처럼 보글보글 흘러가는 화면
 // ======================================================
 
-let system;      // 입자들을 담아두는 시스템
-let attractor;   // 끌어당기는 힘
-let repeller;    // 밀어내는 힘
+let system;         // 입자들을 담아두는 시스템
+let attractor;      // 끌어당기는 힘
+let repeller;       // 구름 모양을 둥글게 잡아주는 밀어내는 힘
+let mouseRepeller;  // 마우스를 따라다니는 밀어내는 힘
 
 function setup() {
   createCanvas(720, 420);
@@ -21,6 +22,9 @@ function setup() {
   // 2) 밀어내는 힘: 중심에 너무 가까운 입자를 바깥으로 밀어내기
   //    (그래서 구름이 한 점에 뭉치지 않고 둥글게 부풀어 오름)
   repeller = new Repeller(createVector(width / 2, height / 2), 0.12, 30);
+
+  // 3) 마우스용 밀어내는 힘: 처음에는 화면 밖에 두어 구름에 영향을 주지 않음
+  mouseRepeller = new Repeller(createVector(-1000, -1000), 0.35, 90);
 
   // 시작할 때 입자를 미리 만들어 둠
   for (let i = 0; i < 150; i++) {
@@ -36,15 +40,23 @@ function draw() {
   attractor.update();
   repeller.update();
 
+  // 마우스가 화면 안에 있으면 그 위치로 밀어내는 힘을 옮김
+  if (mouseX > 0 && mouseX < width && mouseY > 0 && mouseY < height) {
+    mouseRepeller.position.set(mouseX, mouseY);
+  } else {
+    mouseRepeller.position.set(-1000, -1000); // 화면 밖이면 구름에 영향 없음
+  }
+
   // 3프레임마다 입자를 하나씩 새로 추가해 구름이 계속 살아 있게 함
   if (frameCount % 3 === 0) {
     system.addParticle();
   }
 
-  // 모든 입자에 끌어당기는 힘과 밀어내는 힘을 함께 적용
+  // 모든 입자에 끌어당기는 힘과 밀어내는 힘들을 함께 적용
   for (let p of system.particles) {
     p.applyForce(attractor.calculateForce(p));
     p.applyForce(repeller.calculateForce(p));
+    p.applyForce(mouseRepeller.calculateForce(p));
   }
 
   system.run();
