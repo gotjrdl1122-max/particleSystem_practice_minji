@@ -53,8 +53,7 @@ function draw() {
   strokeWeight(2);
   drawHeart(360, 210, r * 2); // 하트 그리기
 
-  // 힘의 위치 표시 (힘을 직접 눈으로 보여줌)
-  attractor.display();
+  // 밀어내는 힘의 범위 표시 (하트 중앙의 작은 원은 그리지 않음)
   repeller.display();
 
   // 매 순간 파티클이 조금씩 생김
