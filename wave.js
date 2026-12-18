@@ -8,8 +8,12 @@ let moonStarted = false; // 마우스를 아직 움직이지 않았는지 기억
 
 // 달의 크기를 조절하는 변수들
 const BASE_MOON_SIZE = 84; // 평소 달의 크기
-const MAX_MOON_SIZE = 160; // 달이 먹을 수 있는 최대 크기
+const MAX_MOON_SIZE = 190; // 달이 먹을 수 있는 최대 크기
 let moonSize = BASE_MOON_SIZE; // 지금 달의 크기 (처음에는 평소 크기)
+
+// 달이 지금까지 먹은 물방울 개수
+let eatenCount = 0;
+let absorbRadius = 0; // 달이 물방울을 먹을 수 있는 거리 (달 크기에 따라 달라짐)
 
 // 진짜 달 사진 (파일을 그냥 열어도 불러올 수 있게 Image를 사용)
 let moonImg = new Image();
@@ -27,6 +31,8 @@ function setup() {
 
   // 바위: 오른쪽 아래 해안가에 있음
   rock = new Repeller(createVector(650, 400), 0.22, 130);
+
+  updateMoonSize(); // 처음 달 크기와 흡수 반경을 계산해 둠
 }
 
 // 마우스를 한 번이라도 움직이면 달이 마우스를 따라가기 시작함
@@ -88,7 +94,19 @@ function draw() {
     p.applyForce(createVector(0, 0.02)); // 중력: 솟아오른 물방울이 다시 떨어짐
     p.applyForce(moon.calculateForce(p)); // 달이 끌어당김
     p.applyForce(rock.calculateForce(p)); // 바위가 밀어냄
+
+    // 달과 물방울 사이의 거리 구하기
+    let d = dist(p.position.x, p.position.y, moon.position.x, moon.position.y);
+
+    // 달이 먹을 수 있는 거리 안에 들어오면 물방울을 먹음
+    if (d < absorbRadius && p.lifespan > 0) {
+      p.lifespan = 0; // 먹힌 물방울은 사라짐
+      eatenCount += 1; // 먹은 개수 하나 증가
+    }
   }
+
+  // 먹은 개수에 맞게 달 크기와 흡수 반경을 다시 계산
+  updateMoonSize();
 
   // 6. 물방울과 달을 그림
   system.run();
@@ -109,6 +127,21 @@ function draw() {
 // 수면의 높이: 가로 위치에 따라 살랑살랑 물결치는 곡선
 function surfaceY(x) {
   return 402 + sin(x * 0.012 + frameCount * 0.02) * 5;
+}
+
+// 달 크기와 흡수 반경을 eatenCount에 맞게 다시 계산
+function updateMoonSize() {
+  // 먹은 개수가 많을수록 달이 커지고, MAX_MOON_SIZE를 넘지 않음
+  moonSize = min(BASE_MOON_SIZE + eatenCount * 0.4, MAX_MOON_SIZE);
+  // 달 크기에 비례해서 물방울을 먹을 수 있는 거리도 넓어짐
+  absorbRadius = moonSize * 0.6;
+}
+
+// 폭발이 끝났을 때 달을 처음 상태로 되돌리는 함수
+// (폭발 기능을 만들면 폭발이 끝나는 순간 이 함수를 부르면 됨)
+function resetMoonSize() {
+  eatenCount = 0;
+  updateMoonSize();
 }
 
 // 파티클 하나 (물방울 하나)
