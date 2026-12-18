@@ -1,132 +1,108 @@
-// 호흡 스케치: 심장 모양 + 숨 참기 게이지
+// 호흡 스케치 (최소 표현)
 // ↑ 들이쉬기, ↓ 내쉬기, Space 숨 참기
+// 화면에는 심장 윤곽선 하나와 그 둘레의 작은 점들만 남깁니다.
+// 글자, 게이지바, 힘의 범위 원은 모두 덜어냈습니다.
 
 let system; // 파티클들을 담아두는 곳
 let attractor; // 끌어당기는 힘 (들이쉴 때 강해짐)
 let repeller; // 밀어내는 힘 (내쉴 때 강해짐)
 let breath = 0; // -1(내쉼) ~ 1(들이쉼) 사이를 오가는 값
 let holdTime = 0; // 숨을 참은 시간 (프레임 단위)
-const MAX_HOLD = 300; // 60프레임 × 5초 = 300 (게이지가 꽉 차는 시간)
+const MAX_HOLD = 300; // 60프레임 × 5초 = 300
+const CX = 360; // 심장 중심 x
+const CY = 210; // 심장 중심 y
 
 function setup() {
   createCanvas(720, 420);
+  strokeCap(ROUND);
 
-  // 파티클은 심장 둘레에서 태어남 (이 위치는 기본값)
-  system = new ParticleSystem(createVector(360, 210));
+  // 파티클은 심장 둘레에서 태어남
+  system = new ParticleSystem(createVector(CX, CY));
 
-  // 두 힘 모두 화면 가운데에 있음
-  attractor = new Attractor(createVector(360, 210), 0.05);
-  repeller = new Repeller(createVector(360, 210), 0.05, 170);
+  // 두 힘 모두 심장 중심에 있음
+  attractor = new Attractor(createVector(CX, CY), 0.05);
+  repeller = new Repeller(createVector(CX, CY), 0.05, 170);
 }
 
 function draw() {
-  background(0, 30);
+  // 잔상 없이 매 프레임 깨끗하게 지움
+  background(8, 10, 14);
 
+  // --- 호흡 입력 ---
   // 스페이스바를 누르고 있으면 숨을 참음
   // (p5 2.x에서는 숫자 32 대신 'Space'라는 이름으로 확인해야 함)
   let holding = keyIsDown('Space');
 
   if (holding) {
-    // 숨 참기: breath 값을 그대로 유지함
-    holdTime += 1; // 참은 시간을 1프레임씩 늘림 (최대 5초)
+    holdTime += 1; // breath 값을 그대로 유지한 채 참은 시간만 늘림
   } else if (keyIsDown(UP_ARROW)) {
-    breath += 0.02; // ↑ 들이쉬기: breath가 1 쪽으로 감
-    holdTime = 0; // 숨을 쉬면 게이지 초기화
+    breath += 0.02; // ↑ 들이쉬기
+    holdTime = 0;
   } else if (keyIsDown(DOWN_ARROW)) {
-    breath -= 0.02; // ↓ 내쉬기: breath가 -1 쪽으로 감
+    breath -= 0.02; // ↓ 내쉬기
     holdTime = 0;
   } else {
-    breath = breath * 0.98; // 아무 키도 안 누르면 천천히 원래대로 돌아감
+    breath = breath * 0.98; // 아무 키도 안 누르면 천천히 원래대로
     holdTime = 0;
   }
-  breath = constrain(breath, -1, 1); // -1 ~ 1 범위를 벗어나지 않게 함
+  breath = constrain(breath, -1, 1);
 
-  // 들이쉴 때만 끌어당기는 힘이 세지고, 내쉴 때만 밀어내는 힘이 세짐
+  // 들이쉴 때만 끌어당기는 힘이, 내쉴 때만 밀어내는 힘이 세짐
   attractor.strength = 0.02 + max(breath, 0) * 0.45;
   repeller.strength = 0.02 + max(-breath, 0) * 0.45;
 
-  // 화면 가운데의 커졌다 작아지는 하트 = 심장
+  // --- 심장 ---
   let r = map(breath, -1, 1, 30, 90); // 들이쉬면 커지고 내쉬면 작아짐
+
   if (holding) {
-    r = r + sin(frameCount * 0.15) * 2; // 숨을 참는 동안 살짝 떨림
+    r += sin(frameCount * 0.35) * 0.7; // 숨을 참는 동안 미세한 떨림
+    if (holdTime >= MAX_HOLD) {
+      r += sin(frameCount * 0.25) * 2; // 5초가 지나면 조금 더 크게 울림
+    }
   }
+
+  // 들이쉴수록 따뜻한 분홍, 내쉴수록 차가운 푸른 회색
+  let t = (breath + 1) / 2;
+  let cr = lerp(120, 255, t);
+  let cg = lerp(150, 185, t);
+  let cb = lerp(185, 195, t);
+
+  // 숨을 참는 동안에는 게이지바 대신 윤곽선이 서서히 밝아짐
+  // 5초가 되면 가장 밝고 따뜻한 빛이 됨
+  let holdProgress = constrain(holdTime / MAX_HOLD, 0, 1);
+  let alpha = holding ? lerp(120, 255, holdProgress) : 160;
+  if (holding && holdTime >= MAX_HOLD) {
+    cg = lerp(cg, 240, 0.6);
+    cb = lerp(cb, 230, 0.6);
+  }
+
   noFill();
-  if (holding) {
-    stroke(255, 170, 190, 220); // 참는 동안은 더 밝은 분홍
-  } else {
-    stroke(255, 120, 140, 170);
+  stroke(cr, cg, cb, alpha);
+  strokeWeight(1.4);
+  drawHeart(CX, CY, r * 2);
+
+  // --- 파티클 ---
+  // 심장 테두리에서 조금씩만 태어나게 해서 점의 밀도를 낮춤
+  if (frameCount % 3 === 0 && system.particles.length < 140) {
+    let angle = random(TWO_PI);
+    let distance = r * 0.9 + random(0, 8);
+    system.addParticle(
+      createVector(
+        CX + cos(angle) * distance,
+        CY + sin(angle) * distance
+      )
+    );
   }
-  strokeWeight(2);
-  drawHeart(360, 210, r * 2); // 하트 그리기
 
-  // 밀어내는 힘의 범위 표시 (하트 중앙의 작은 원은 그리지 않음)
-  repeller.display();
-
-  // 심장 둘레에서 파티클이 태어남
-  let angle = random(TWO_PI); // 0 ~ 360도 중 랜덤한 방향
-  let distance = r + random(10, 50); // 심장 테두리에서 조금 바깥쪽 거리
-  let spawnPos = createVector(
-    360 + cos(angle) * distance,
-    210 + sin(angle) * distance
-  );
-  system.addParticle(spawnPos);
-
-  // 각 파티클에 두 힘을 모두 적용
   for (let p of system.particles) {
     p.applyForce(attractor.calculateForce(p));
     p.applyForce(repeller.calculateForce(p));
     if (holding) {
-      p.velocity.mult(0.95); // 숨을 참으면 파티클 움직임도 잠잠해짐
+      p.velocity.mult(0.93); // 숨을 참으면 점들의 움직임도 잠잠해짐
     }
   }
 
   system.run();
-
-  // 지금 숨 상태를 글자로 알려줌
-  noStroke();
-  fill(200, 220, 255);
-  textAlign(CENTER);
-  textSize(16);
-  if (holding && holdTime >= MAX_HOLD) {
-    text("5초! 이제 내쉬세요", 360, 40);
-  } else if (holding) {
-    text("숨 참는 중...", 360, 40);
-  } else if (breath > 0.05) {
-    text("↑ 들이쉬는 중...", 360, 40);
-  } else if (breath < -0.05) {
-    text("↓ 내쉬는 중...", 360, 40);
-  } else {
-    text("방향키로 숨을 조절해 보세요", 360, 40);
-  }
-
-  // 숨 참기 게이지바 (스페이스를 누르는 동안에만 보임)
-  if (holding) {
-    // 참은 시간을 막대 길이(0 ~ 240픽셀)로 바꿈
-    let barW = map(holdTime, 0, MAX_HOLD, 0, 240);
-    barW = constrain(barW, 0, 240); // 5초가 지나도 넘치지 않게 함
-
-    noFill();
-    stroke(80, 100, 130);
-    strokeWeight(1);
-    rect(240, 338, 240, 14, 7); // 게이지 틀
-
-    noStroke();
-    if (holdTime >= MAX_HOLD) {
-      fill(255, 110, 100); // 5초를 채우면 빨간색
-    } else {
-      fill(150, 210, 255); // 아직이면 파란색
-    }
-    rect(240, 338, barW, 14, 7); // 시간만큼 채워지는 막대
-
-    fill(220, 235, 255);
-    textSize(13);
-    text(nf(holdTime / 60, 1, 1) + "초 / 5초", 360, 330); // 남은 시간 표시
-  }
-
-  // 아래쪽에 사용 방법 표시
-  textSize(13);
-  fill(150, 170, 200);
-  text("↑ 들이쉬기   /   ↓ 내쉬기   /   Space 숨 참기", 360, 405);
 }
 
 // 심장 모양 그리기 (cx, cy = 심장 중심, s = 심장 크기)
@@ -147,14 +123,14 @@ function drawHeart(cx, cy, s) {
   bezier(right, cy - s * 0.1, right, cy - s * 0.5, cx, cy - s * 0.5, cx, top);
 }
 
-// 파티클 하나 (점 하나)
+// 파티클 하나 (작은 점 하나)
 class Particle {
   constructor(position) {
     this.acceleration = createVector(0, 0);
-    this.velocity = createVector(random(-0.5, 0.5), random(-0.5, 0.5));
+    this.velocity = createVector(random(-0.3, 0.3), random(-0.3, 0.3));
     this.position = position.copy();
     this.lifespan = 255;
-    this.w = random(4, 10);
+    this.w = random(1.2, 2.8); // 점을 작고 고르게
   }
 
   run() {
@@ -169,15 +145,22 @@ class Particle {
 
   update() {
     this.velocity.add(this.acceleration);
-    this.velocity.mult(0.92); // 마찰: 속도가 조금씩 줄어 자연스럽게 움직임
+    this.velocity.mult(0.92); // 마찰
     this.position.add(this.velocity);
-    this.lifespan -= 2;
+    this.lifespan -= 1.6;
     this.acceleration = createVector(0, 0);
   }
 
   display() {
+    // 점들도 심장과 같은 색 온도를 아주 옅게 나눠 가짐
+    let t = (breath + 1) / 2;
     noStroke();
-    fill(150, 200, 255, this.lifespan);
+    fill(
+      lerp(130, 235, t),
+      lerp(160, 192, t),
+      lerp(195, 200, t),
+      this.lifespan * 0.6
+    );
     ellipse(this.position.x, this.position.y, this.w, this.w);
   }
 
@@ -226,12 +209,6 @@ class Attractor {
     force.setMag(this.strength);
     return force;
   }
-
-  display() {
-    noFill();
-    stroke(120, 200, 255, 150);
-    ellipse(this.position.x, this.position.y, 26, 26);
-  }
 }
 
 // 밀어내는 힘
@@ -251,11 +228,5 @@ class Repeller {
       return force;
     }
     return createVector(0, 0);
-  }
-
-  display() {
-    noFill();
-    stroke(255, 130, 110, 150);
-    ellipse(this.position.x, this.position.y, this.radius * 2, this.radius * 2);
   }
 }
