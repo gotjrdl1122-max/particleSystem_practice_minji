@@ -11,6 +11,9 @@ const BASE_MOON_SIZE = 84; // 평소 달의 크기
 const MAX_MOON_SIZE = 190; // 달이 먹을 수 있는 최대 크기
 let moonSize = BASE_MOON_SIZE; // 지금 달의 크기 (처음에는 평소 크기)
 
+// 달이 지금까지 먹은 물방울 개수
+let eatenCount = 0;
+
 // 달 주변에서 물방울을 먹을 수 있는 범위 (달이 클수록 넓어짐)
 let absorbRadius = BASE_MOON_SIZE * 0.6;
 
@@ -89,6 +92,10 @@ function draw() {
     system.addParticle(pos, vel);
   }
 
+  // 이번 프레임에 이미 물방울을 먹었는지 기억하는 변수
+  // (한 프레임에 여러 개가 닿아도 eatenCount는 최대 1만 늘어나게 함)
+  let ateThisFrame = false;
+
   // 5. 모든 물방울에 힘을 적용
   for (let p of system.particles) {
     p.applyForce(createVector(0.02, 0)); // 아주 약한 바닷물의 흐름
@@ -99,12 +106,16 @@ function draw() {
     // 달과 물방울 사이의 거리 구하기
     let d = dist(p.position.x, p.position.y, moon.position.x, moon.position.y);
 
-    // 달이 먹을 수 있는 범위 안에 물방울이 들어오면 달이 조금씩 커짐
-    if (d < absorbRadius) {
-      // 0.1씩 커지지만 MAX_MOON_SIZE를 넘지는 않음
-      moonSize = min(moonSize + 0.1, MAX_MOON_SIZE);
+    // 달이 먹을 수 있는 범위 안에 물방울이 들어오면 먹은 개수를 1 늘림
+    // 이번 프레임에 이미 먹었다면 더 세지 않음 (최대 1마리)
+    if (d < absorbRadius && !ateThisFrame) {
+      eatenCount += 1;
+      ateThisFrame = true;
     }
   }
+
+  // 먹은 개수로 달 크기 계산: 84 + eatenCount * 0.1, 최대 190
+  moonSize = min(BASE_MOON_SIZE + eatenCount * 0.1, MAX_MOON_SIZE);
 
   // 6. 물방울과 달을 그림
   system.run();
@@ -125,6 +136,13 @@ function draw() {
 // 수면의 높이: 가로 위치에 따라 살랑살랑 물결치는 곡선
 function surfaceY(x) {
   return 402 + sin(x * 0.012 + frameCount * 0.02) * 5;
+}
+
+// 폭발이 끝났을 때 달을 처음 상태로 되돌리는 함수
+// (폭발 기능을 만들면 폭발이 끝나는 순간 이 함수를 부르면 됨)
+function resetEatenCount() {
+  eatenCount = 0;
+  moonSize = BASE_MOON_SIZE;
 }
 
 // 파티클 하나 (물방울 하나)
