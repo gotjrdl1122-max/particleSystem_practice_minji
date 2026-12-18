@@ -5,6 +5,12 @@ let system; // 물방울들을 담아두는 곳
 let moon; // 끌어당기는 힘 (마우스를 따라오는 달)
 let rock; // 밀어내는 힘 (오른쪽 아래 바위)
 let moonStarted = false; // 마우스를 아직 움직이지 않았는지 기억
+
+// 달의 크기를 조절하는 변수들
+const BASE_MOON_SIZE = 84; // 평소 달의 크기
+const MAX_MOON_SIZE = 160; // 달이 먹을 수 있는 최대 크기
+let moonSize = BASE_MOON_SIZE; // 지금 달의 크기 (처음에는 평소 크기)
+
 // 진짜 달 사진 (파일을 그냥 열어도 불러올 수 있게 Image를 사용)
 let moonImg = new Image();
 moonImg.src = "assets/moon_round.png";
@@ -208,7 +214,8 @@ class Attractor {
     ctx.restore();
 
     // 2. 진짜 달 사진 (배경이 투명한 동그란 사진이라 그대로 그리면 됨)
-    ctx.drawImage(moonImg, x - 42, y - 42, 84, 84);
+    // moonSize 값을 사용해서 달의 크기를 바꿈 (가운데가 기준이 되도록 절반씩 뺌)
+    ctx.drawImage(moonImg, x - moonSize / 2, y - moonSize / 2, moonSize, moonSize);
   }
 }
 
