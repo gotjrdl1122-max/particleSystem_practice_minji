@@ -106,11 +106,16 @@ function draw() {
     // 달과 물방울 사이의 거리 구하기
     let d = dist(p.position.x, p.position.y, moon.position.x, moon.position.y);
 
-    // 달이 먹을 수 있는 범위 안에 물방울이 들어오면 먹은 개수를 1 늘림
-    // 이번 프레임에 이미 먹었다면 더 세지 않음 (최대 1마리)
-    if (d < absorbRadius && !ateThisFrame) {
-      eatenCount += 1;
-      ateThisFrame = true;
+    // 달이 먹을 수 있는 범위 안에 물방울이 들어오면
+    if (d < absorbRadius) {
+      // 수명을 평소보다 훨씬 빠르게 줄여서 스르륵 사라지게 함
+      p.lifespan -= 8;
+
+      // 먹은 개수는 한 프레임에 최대 1만 늘림
+      if (!ateThisFrame) {
+        eatenCount += 1;
+        ateThisFrame = true;
+      }
     }
   }
 
