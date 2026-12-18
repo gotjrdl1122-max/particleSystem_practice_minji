@@ -17,6 +17,9 @@ let eatenCount = 0;
 // 달 주변에서 물방울을 먹을 수 있는 범위 (달이 클수록 넓어짐)
 let absorbRadius = BASE_MOON_SIZE * 0.6;
 
+// 물방울이 먹힌 자리에 잠깐 보여줄 작은 빛 원들을 담아두는 목록
+let eatEffects = [];
+
 // 진짜 달 사진 (파일을 그냥 열어도 불러올 수 있게 Image를 사용)
 let moonImg = new Image();
 moonImg.src = "assets/moon_round.png";
@@ -107,9 +110,17 @@ function draw() {
     let d = dist(p.position.x, p.position.y, moon.position.x, moon.position.y);
 
     // 달이 먹을 수 있는 범위 안에 물방울이 들어오면
-    if (d < absorbRadius) {
-      // 수명을 평소보다 훨씬 빠르게 줄여서 스르륵 사라지게 함
-      p.lifespan -= 8;
+    if (d < absorbRadius && p.lifespan > 0) {
+      // 천천히 흐려지는 대신 바로 사라지게 함 (-1이면 죽은 것으로 처리됨)
+      p.lifespan = -1;
+
+      // 먹힌 자리에 작은 빛 원을 잠깐 남김 (약 4프레임 동안 보임)
+      eatEffects.push({
+        x: p.position.x,
+        y: p.position.y,
+        size: random(14, 22), // 빛 원의 지름
+        timer: 4, // 남은 프레임 수
+      });
 
       // 먹은 개수는 한 프레임에 최대 1만 늘림
       if (!ateThisFrame) {
@@ -125,6 +136,25 @@ function draw() {
   // 6. 물방울과 달을 그림
   system.run();
   moon.display();
+
+  // 먹힌 자리에 남은 작은 빛 원을 그림
+  noStroke();
+  for (let i = eatEffects.length - 1; i >= 0; i--) {
+    let e = eatEffects[i];
+    // 남은 시간이 적을수록 점점 옅어짐
+    let alpha = (e.timer / 4) * 220;
+    fill(210, 240, 255, alpha); // 밝은 하늘빛
+    ellipse(e.x, e.y, e.size, e.size);
+
+    // 흰색 속빛을 조금 더 작게 겹쳐서 반짝이는 느낌
+    fill(255, 255, 255, alpha);
+    ellipse(e.x, e.y, e.size * 0.45, e.size * 0.45);
+
+    e.timer -= 1; // 한 프레임 지날 때마다 줄어듦
+    if (e.timer <= 0) {
+      eatEffects.splice(i, 1); // 4프레임이 지나면 목록에서 지움
+    }
+  }
 
   // 7. 안내 글자
   noStroke();
