@@ -20,6 +20,11 @@ let absorbRadius = BASE_MOON_SIZE * 0.6;
 // 물방울이 먹힌 자리에 잠깐 보여줄 작은 빛 원들을 담아두는 목록
 let eatEffects = [];
 
+// 달이 폭발 중인지 기억하는 변수 (평소에는 false)
+let isExploding = false;
+// 폭발이 몇 프레임 남았는지 세는 타이머 (평소에는 0)
+let explodeTimer = 0;
+
 // 진짜 달 사진 (파일을 그냥 열어도 불러올 수 있게 Image를 사용)
 let moonImg = new Image();
 moonImg.src = "assets/moon_round.png";
@@ -132,6 +137,12 @@ function draw() {
 
   // 먹은 개수로 달 크기 계산: 84 + eatenCount * 0.1, 최대 190
   moonSize = min(BASE_MOON_SIZE + eatenCount * 0.1, MAX_MOON_SIZE);
+
+  // 달이 최대 크기에 닿았고 아직 폭발 중이 아니면 폭발 시작
+  if (moonSize >= MAX_MOON_SIZE && !isExploding) {
+    isExploding = true; // 폭발 중으로 바꿈
+    explodeTimer = 35; // 35프레임 동안 폭발
+  }
 
   // 6. 물방울과 달을 그림
   system.run();
