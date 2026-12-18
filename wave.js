@@ -8,14 +8,14 @@ let moonStarted = false; // 마우스를 아직 움직이지 않았는지 기억
 
 // 달의 크기를 조절하는 변수들
 const BASE_MOON_SIZE = 84; // 평소 달의 크기
-const MAX_MOON_SIZE = 190; // 달이 먹을 수 있는 최대 크기
+const MAX_MOON_SIZE = 150; // 달이 먹을 수 있는 최대 크기
 let moonSize = BASE_MOON_SIZE; // 지금 달의 크기 (처음에는 평소 크기)
 
 // 달이 지금까지 먹은 물방울 개수
 let eatenCount = 0;
 
 // 달 주변에서 물방울을 먹을 수 있는 범위 (달이 클수록 넓어짐)
-let absorbRadius = BASE_MOON_SIZE * 0.6;
+let absorbRadius = BASE_MOON_SIZE * 0.85;
 
 // 물방울이 먹힌 자리에 잠깐 보여줄 작은 빛 원들을 담아두는 목록
 let eatEffects = [];
@@ -65,7 +65,7 @@ function draw() {
 
   // 달 크기(moonSize)를 기준으로 먹는 범위를 계산
   // 지금은 값만 계산하고, 물방울을 지우거나 달 크기를 바꾸지는 않음
-  absorbRadius = moonSize * 0.6;
+  absorbRadius = moonSize * 0.85;
 
   // 2. 수면: 살랑이는 곡선으로 바다의 표면을 그려줌
   noStroke();
@@ -100,22 +100,35 @@ function draw() {
     system.addParticle(pos, vel);
   }
 
-  // 이번 프레임에 이미 물방울을 먹었는지 기억하는 변수
-  // (한 프레임에 여러 개가 닿아도 eatenCount는 최대 1만 늘어나게 함)
-  let ateThisFrame = false;
+  // 이번 프레임에 달이 얼마나 커졌는지 기억하는 변수
+  // (한 프레임에 여러 개가 닿아도 최대 +3까지만 오르게 함)
+  let frameGrowth = 0;
+
+  // 폭발 중에는 달 대신 밀어내는 힘(Repeller)을 달 위치에 만듦
+  // (평소에는 쓰지 않고, 폭발할 때만 잠깐 사용)
+  let blast = null;
+  if (isExploding) {
+    blast = new Repeller(moon.position, 0.9, 200); // 힘 0.9, 범위 200
+  }
 
   // 5. 모든 물방울에 힘을 적용
   for (let p of system.particles) {
     p.applyForce(createVector(0.02, 0)); // 아주 약한 바닷물의 흐름
     p.applyForce(createVector(0, 0.02)); // 중력: 솟아오른 물방울이 다시 떨어짐
-    p.applyForce(moon.calculateForce(p)); // 달이 끌어당김
+
+    if (isExploding) {
+      // 폭발 중에는 달이 당기지 않고 바깥으로 세게 밀어냄
+      p.applyForce(blast.calculateForce(p));
+    } else {
+      p.applyForce(moon.calculateForce(p)); // 평소에는 달이 끌어당김
+    }
     p.applyForce(rock.calculateForce(p)); // 바위가 밀어냄
 
     // 달과 물방울 사이의 거리 구하기
     let d = dist(p.position.x, p.position.y, moon.position.x, moon.position.y);
 
-    // 달이 먹을 수 있는 범위 안에 물방울이 들어오면
-    if (d < absorbRadius && p.lifespan > 0) {
+    // 폭발 중이 아닐 때만 달이 물방울을 먹음
+    if (!isExploding && d < absorbRadius && p.lifespan > 0) {
       // 천천히 흐려지는 대신 바로 사라지게 함 (-1이면 죽은 것으로 처리됨)
       p.lifespan = -1;
 
@@ -127,21 +140,45 @@ function draw() {
         timer: 4, // 남은 프레임 수
       });
 
-      // 먹은 개수는 한 프레임에 최대 1만 늘림
-      if (!ateThisFrame) {
-        eatenCount += 1;
-        ateThisFrame = true;
+      // 먹은 개수 세기
+      eatenCount += 1;
+
+      // 물방울 하나를 먹을 때마다 달을 0.8씩 키움
+      // 단, 이번 프레임에 이미 3만큼 컸다면 더 키우지 않음
+      if (frameGrowth < 3) {
+        let add = min(0.8, 3 - frameGrowth); // 3을 넘지 않는 만큼만 더함
+        moonSize += add;
+        frameGrowth += add;
       }
     }
   }
 
-  // 먹은 개수로 달 크기 계산: 84 + eatenCount * 0.1, 최대 190
-  moonSize = min(BASE_MOON_SIZE + eatenCount * 0.1, MAX_MOON_SIZE);
+  // 달 크기는 최대 크기를 넘을 수 없음
+  moonSize = min(moonSize, MAX_MOON_SIZE);
 
-  // 달이 최대 크기에 닿았고 아직 폭발 중이 아니면 폭발 시작
+  // 달이 최대 크기에 닿았고 아직 폭발 중이 아니면 바로 폭발 시작
   if (moonSize >= MAX_MOON_SIZE && !isExploding) {
     isExploding = true; // 폭발 중으로 바꿈
     explodeTimer = 35; // 35프레임 동안 폭발
+
+    // 폭발하는 순간 달 주변에서 물방울을 사방으로 튀어나가게 함
+    for (let i = 0; i < 60; i++) {
+      let angle = random(TWO_PI); // 아무 방향이나 골라서
+      let offset = createVector(cos(angle), sin(angle)).mult(random(10, 30));
+      let pos = p5.Vector.add(moon.position, offset); // 달 근처에서 시작
+      let vel = createVector(cos(angle), sin(angle)).mult(random(2, 6)); // 바깥으로 튀어나감
+      system.addParticle(pos, vel);
+    }
+  }
+
+  // 폭발 중이면 타이머를 하나씩 줄이고, 0이 되면 폭발 종료
+  if (isExploding) {
+    explodeTimer -= 1;
+    if (explodeTimer <= 0) {
+      isExploding = false; // 폭발 끝
+      explodeTimer = 0;
+      resetEatenCount(); // 달을 처음 크기로 되돌림
+    }
   }
 
   // 6. 물방울과 달을 그림
