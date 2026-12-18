@@ -95,6 +95,15 @@ function draw() {
     p.applyForce(createVector(0, 0.02)); // 중력: 솟아오른 물방울이 다시 떨어짐
     p.applyForce(moon.calculateForce(p)); // 달이 끌어당김
     p.applyForce(rock.calculateForce(p)); // 바위가 밀어냄
+
+    // 달과 물방울 사이의 거리 구하기
+    let d = dist(p.position.x, p.position.y, moon.position.x, moon.position.y);
+
+    // 달이 먹을 수 있는 범위 안에 물방울이 들어오면 달이 조금씩 커짐
+    if (d < absorbRadius) {
+      // 0.1씩 커지지만 MAX_MOON_SIZE를 넘지는 않음
+      moonSize = min(moonSize + 0.1, MAX_MOON_SIZE);
+    }
   }
 
   // 6. 물방울과 달을 그림
