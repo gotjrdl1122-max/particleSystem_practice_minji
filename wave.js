@@ -7,10 +7,11 @@ let rock; // 밀어내는 힘 (오른쪽 아래 바위)
 let moonStarted = false; // 마우스를 아직 움직이지 않았는지 기억
 // 진짜 달 사진 (파일을 그냥 열어도 불러올 수 있게 Image를 사용)
 let moonImg = new Image();
-moonImg.src = "assets/moon.png";
+moonImg.src = "assets/moon_round.png";
 
 function setup() {
   createCanvas(720, 420);
+  background(2, 6, 16); // 캔버스를 한 번 불투명하게 채워둠
 
   // 물방울은 바다 아래쪽(수면)에서 태어남
   system = new ParticleSystem(createVector(360, 405));
@@ -42,28 +43,52 @@ function draw() {
   target.y = constrain(target.y, 80, 300); // 달은 바다 위(하늘)에만 머무름
   moon.position.lerp(target, 0.04); // 한 번에 확 가지 않고 부드럽게 따라감
 
-  // 2. 바위 (물에 잠긴 실루엣)
+  // 2. 수면: 살랑이는 곡선으로 바다의 표면을 그려줌
+  noStroke();
+  fill(12, 30, 60, 80);
+  beginShape();
+  vertex(0, height);
+  for (let x = 0; x <= width; x += 20) {
+    vertex(x, surfaceY(x));
+  }
+  vertex(width, height);
+  endShape(CLOSE);
+
+  // 수면의 윤곽선: 파도의 능선을 살짝 밝게
+  noFill();
+  stroke(120, 165, 220, 45);
+  strokeWeight(1);
+  beginShape();
+  for (let x = 0; x <= width; x += 20) {
+    vertex(x, surfaceY(x));
+  }
+  endShape();
+
+  // 3. 바위 (물에 잠긴 실루엣)
   rock.display();
 
-  // 3. 해수면 여기저기에서 물방울이 태어남
-  for (let i = 0; i < 5; i++) {
-    let pos = createVector(random(width), 405);
-    let vel = createVector(random(-0.2, 0.2), random(-1.2, -0.4));
+  // 4. 수면 곡선 위에서 물방울이 태어남
+  for (let i = 0; i < 4; i++) {
+    let x = random(width);
+    let slope = cos(x * 0.012 + frameCount * 0.02); // 그 지점 수면의 기울기
+    let pos = createVector(x, surfaceY(x));
+    let vel = createVector(slope * 0.5 + random(-0.15, 0.15), random(-1.3, -0.5));
     system.addParticle(pos, vel);
   }
 
-  // 4. 모든 물방울에 힘을 적용
+  // 5. 모든 물방울에 힘을 적용
   for (let p of system.particles) {
     p.applyForce(createVector(0.02, 0)); // 아주 약한 바닷물의 흐름
+    p.applyForce(createVector(0, 0.02)); // 중력: 솟아오른 물방울이 다시 떨어짐
     p.applyForce(moon.calculateForce(p)); // 달이 끌어당김
     p.applyForce(rock.calculateForce(p)); // 바위가 밀어냄
   }
 
-  // 5. 물방울과 달을 그림
+  // 6. 물방울과 달을 그림
   system.run();
   moon.display();
 
-  // 6. 안내 글자
+  // 7. 안내 글자
   noStroke();
   fill(170, 200, 235, 120);
   textAlign(CENTER);
@@ -75,6 +100,11 @@ function draw() {
   }
 }
 
+// 수면의 높이: 가로 위치에 따라 살랑살랑 물결치는 곡선
+function surfaceY(x) {
+  return 402 + sin(x * 0.012 + frameCount * 0.02) * 5;
+}
+
 // 파티클 하나 (물방울 하나)
 class Particle {
   constructor(position, velocity) {
@@ -82,7 +112,7 @@ class Particle {
     this.velocity = velocity.copy();
     this.position = position.copy();
     this.lifespan = 255; // 수명: 255에서 시작해서 0이 되면 사라짐
-    this.w = random(1.5, 3.5); // 물방울 크기
+    this.w = random(1.2, 3.0); // 물방울 크기
   }
 
   run() {
@@ -99,15 +129,21 @@ class Particle {
     this.velocity.add(this.acceleration);
     this.velocity.mult(0.95); // 물의 저항: 속도가 조금씩 줄어듦
     this.position.add(this.velocity);
-    this.lifespan -= 0.8; // 아주 천천히 옅어지며 사라짐
+    this.lifespan -= 1.0; // 아주 천천히 옅어지며 사라짐
     this.acceleration = createVector(0, 0);
   }
 
   display() {
     noStroke();
+    let alpha = this.lifespan * 0.55; // 수명이 다할수록 옅어짐
+
+    // 물방울 주위의 아주 옅은 물빛 (물비린내 대신 은은한 번짐)
+    fill(110, 165, 230, alpha * 0.12);
+    ellipse(this.position.x, this.position.y, this.w * 2.6, this.w * 2.6);
+
     // 살아 있는 동안은 달빛을 받아 밝게, 수명이 다할수록 짙은 파랑으로
-    let c = lerpColor(color(80, 140, 210), color(200, 225, 255), this.lifespan / 255);
-    c.setAlpha(this.lifespan * 0.45); // 너무 밝지 않게 은은하게
+    let c = lerpColor(color(70, 130, 200), color(205, 230, 255), this.lifespan / 255);
+    c.setAlpha(alpha);
     fill(c);
     ellipse(this.position.x, this.position.y, this.w, this.w);
   }
@@ -158,26 +194,21 @@ class Attractor {
     let ctx = drawingContext; // 그림을 직접 그리는 도구
     let x = this.position.x;
     let y = this.position.y;
-    let r = 36; // 달의 반지름 (사진 크기 72의 절반)
 
-    // 1. 달 주변의 빛무리: 동그란 그라데이션으로 부드럽게 번지게 그림
-    let g = ctx.createRadialGradient(x, y, 2, x, y, 44);
+    // 1. 달 주변의 빛무리: 부드러운 원형 그라데이션
+    let g = ctx.createRadialGradient(x, y, 2, x, y, 46);
     g.addColorStop(0, "rgba(190,220,255,0.20)");
     g.addColorStop(0.5, "rgba(120,170,240,0.05)");
     g.addColorStop(1, "rgba(80,130,255,0)");
     ctx.save();
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(x, y, 44, 0, Math.PI * 2);
+    ctx.arc(x, y, 46, 0, Math.PI * 2);
     ctx.fill();
-
-    // 2. 진짜 달 사진: 달 모양 동그라미 안에서만 잘라서 그림
-    //    (그래야 사진의 네모난 검은 배경이 보이지 않음)
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.drawImage(moonImg, x - 40, y - 40, 80, 80); // 달이 테두리까지 꽉 차게
     ctx.restore();
+
+    // 2. 진짜 달 사진 (배경이 투명한 동그란 사진이라 그대로 그리면 됨)
+    ctx.drawImage(moonImg, x - 42, y - 42, 84, 84);
   }
 }
 
@@ -212,10 +243,5 @@ class Repeller {
     vertex(this.position.x + 80, this.position.y - 8);
     vertex(this.position.x + 130, this.position.y + 40);
     endShape(CLOSE);
-
-    // 힘이 미치는 범위 (아주 옅은 동그라미)
-    noFill();
-    stroke(120, 160, 220, 18);
-    ellipse(this.position.x, this.position.y, this.radius * 2, this.radius * 2);
   }
 }
