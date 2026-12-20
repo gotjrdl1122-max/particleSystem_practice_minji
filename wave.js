@@ -21,7 +21,7 @@ function setup() {
 }
 
 function draw() {
-  background(15, 20, 40);
+  background(15, 20, 40, 65);
   forceBalance = sin(frameCount * 0.01);
   moonPull = map(forceBalance, -1, 1, 0.12, 0.65);
   waveForce = map(forceBalance, -1, 1, 0.55, 0.05);
