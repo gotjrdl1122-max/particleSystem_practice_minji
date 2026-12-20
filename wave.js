@@ -30,34 +30,36 @@ function draw() {
     explosionTimer--;
     if (explosionTimer <= 0) {
       isExploding = false;
-      targetMoonSize = 80; // 폭발 종료 후 원래 크기로 복귀
+      targetMoonSize = 80;
     }
   }
 
   moonX = lerp(moonX, mouseX || width / 2, 0.05);
   moonY = lerp(moonY, mouseY || height / 2 - 50, 0.05);
-
   if (!isExploding) {
     moonSize = lerp(moonSize, targetMoonSize, 0.04);
   }
 
-  drawMoonImage(moonX, moonY, moonSize);
-  for (let p of particles) {
-    p.interact(moonX, moonY);
-    p.update();
-    p.display();
-  }
+  drawMoon();
+  for (let p of particles) { p.interact(moonX, moonY); p.update(); p.display(); }
+  drawUI();
 }
 
-function drawMoonImage(x, y, size) {
-  if (isExploding) return; // 폭발 중에는 달 모습 완전 소멸
-  if (moonImgLoaded && moonImg.complete) {
-    drawingContext.drawImage(moonImg, x - size / 2, y - size / 2, size, size);
-  } else {
-    noStroke();
-    fill(220, 226, 240);
-    circle(x, y, size);
-  }
+function drawMoon() {
+  if (isExploding) return;
+  push(); translate(moonX, moonY); noStroke();
+  if (waveForce > moonPull) { fill(120, 190, 255, 70); circle(0, 0, moonSize * 1.15); }
+  if (moonImgLoaded && moonImg.complete) drawingContext.drawImage(moonImg, -moonSize / 2, -moonSize / 2, moonSize, moonSize);
+  else { fill(220, 226, 240); circle(0, 0, moonSize); }
+  pop();
+}
+
+function drawUI() {
+  fill(255); textSize(14);
+  let mode = isExploding ? '폭발 중 (달 소멸)' : waveForce > moonPull ? '파도 우세 (깎임)' : '달 우세 (흡수)';
+  text(`상태: ${mode}`, 20, 30);
+  text(`달 인력: ${nf(moonPull, 1, 2)} / 파도 힘: ${nf(waveForce, 1, 2)}`, 20, 50);
+  text(`달 크기: ${floor(moonSize)} / ${maxSize}`, 20, 70);
 }
 
 class WaveParticle {
@@ -74,10 +76,8 @@ class WaveParticle {
     if (isExploding) { this.acc.add(dir.mult(-pushForce)); return; }
     if (d < 420) this.acc.add(dir.copy().mult((moonPull - waveForce * 0.35) * 1.2));
     if (d < moonSize * 0.55) {
-      if (waveForce > moonPull) {
-        targetMoonSize = max(minSize, targetMoonSize - 0.16);
-        this.vel.mult(-0.85);
-      } else {
+      if (waveForce > moonPull) { targetMoonSize = max(minSize, targetMoonSize - 0.16); this.vel.mult(-0.85); }
+      else {
         targetMoonSize = min(maxSize, targetMoonSize + 0.18);
         this.reset();
         if (targetMoonSize >= maxSize) {
@@ -102,6 +102,7 @@ class WaveParticle {
   display() {
     noStroke();
     if (isExploding) fill(255, 180, 100, this.col[3]);
+    else if (waveForce > moonPull) fill(min(255, this.col[0] + 55), min(255, this.col[1] + 45), 255, this.col[3]);
     else fill(this.col[0], this.col[1], this.col[2], this.col[3]);
     circle(this.pos.x, this.pos.y, this.size);
   }
