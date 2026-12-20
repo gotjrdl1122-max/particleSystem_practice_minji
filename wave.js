@@ -1,371 +1,290 @@
-// 파도 스케치 2단계 : 달과 바위
-// 달(끌어당기는 힘)이 물을 끌어올리고, 바위(밀어내는 힘)가 물을 부딪혀 튕겨냅니다.
+// 파도 스케치 리부트 : 잉크 궤적 & 초신성 하극상
+// 기존 달 이미지(assets/moon_round.png)만 유지하고 시각 시스템을 전면 교체했습니다.
 
-let system; // 물방울들을 담아두는 곳
-let moon; // 끌어당기는 힘 (마우스를 따라오는 달)
-let rock; // 밀어내는 힘 (오른쪽 아래 바위)
-let moonStarted = false; // 마우스를 아직 움직이지 않았는지 기억
+const BASE_MOON_SIZE = 84;
+const MAX_MOON_SIZE = 158;
+const GROWTH_PER_HIT = 0.1;
+const MAX_GROWTH_PER_FRAME = 2.6;
 
-// 달의 크기를 조절하는 변수들
-const BASE_MOON_SIZE = 84; // 평소 달의 크기
-const MAX_MOON_SIZE = 150; // 달이 먹을 수 있는 최대 크기
-let moonSize = BASE_MOON_SIZE; // 지금 달의 크기 (처음에는 평소 크기)
+let moonPos;
+let moonVel;
+let moonSize = BASE_MOON_SIZE;
+let moonStarted = false;
 
-// 달이 지금까지 먹은 물방울 개수
-let eatenCount = 0;
-
-// 달 주변에서 물방울을 먹을 수 있는 범위 (달이 클수록 넓어짐)
-let absorbRadius = BASE_MOON_SIZE * 0.85;
-
-// 물방울이 먹힌 자리에 잠깐 보여줄 작은 빛 원들을 담아두는 목록
-let eatEffects = [];
-
-// 달이 폭발 중인지 기억하는 변수 (평소에는 false)
 let isExploding = false;
-// 폭발이 몇 프레임 남았는지 세는 타이머 (평소에는 0)
 let explodeTimer = 0;
+const EXPLODE_DURATION = 46;
 
-// 진짜 달 사진 (파일을 그냥 열어도 불러올 수 있게 Image를 사용)
+let shockwaves = [];
+let filaments = [];
+
 let moonImg = new Image();
 moonImg.src = "assets/moon_round.png";
 
 function setup() {
   createCanvas(720, 420);
-  background(2, 6, 16); // 캔버스를 한 번 불투명하게 채워둠
+  moonPos = createVector(width * 0.56, height * 0.4);
+  moonVel = createVector(0, 0);
 
-  // 물방울은 바다 아래쪽(수면)에서 태어남
-  system = new ParticleSystem(createVector(360, 405));
-
-  // 달: 처음에는 화면 가운데 위쪽에 있음
-  moon = new Attractor(createVector(430, 200), 0.05);
-
-  // 바위: 오른쪽 아래 해안가에 있음
-  rock = new Repeller(createVector(650, 400), 0.22, 130);
+  // 바다를 이루는 흐름 필라멘트(점 대신 궤적을 남기는 입자)
+  for (let i = 0; i < 280; i++) {
+    let baseX = random(width);
+    let baseY = random(height * 0.56, height * 0.98);
+    filaments.push({
+      pos: createVector(baseX, baseY),
+      prev: createVector(baseX, baseY),
+      vel: createVector(random(-0.6, 0.6), 0),
+      baseY: baseY,
+      phase: random(TWO_PI),
+      weight: random(1.0, 2.8),
+      lenScale: random(0.7, 1.6),
+    });
+  }
 }
 
-// 마우스를 한 번이라도 움직이면 달이 마우스를 따라가기 시작함
 function mouseMoved() {
   moonStarted = true;
 }
 
 function draw() {
-  if (!moonImg.complete) return; // 사진이 준비되기 전에는 기다림
+  if (!moonImg.complete) return;
 
-  background(2, 6, 16, 50); // 깊은 밤바다. 아주 천천히 지워져서 빛의 궤적이 남음
+  let bloat = constrain(
+    (moonSize - BASE_MOON_SIZE) / (MAX_MOON_SIZE - BASE_MOON_SIZE),
+    0,
+    1
+  );
 
-  // 1. 달이 향할 목표 지점 정하기
-  let target;
-  if (moonStarted) {
-    target = createVector(mouseX, mouseY); // 마우스가 있는 곳
-  } else {
-    target = createVector(360 + sin(frameCount * 0.01) * 180, 200); // 가만히 두면 스스로 흐름
-  }
-  target.y = constrain(target.y, 80, 300); // 달은 바다 위(하늘)에만 머무름
-  moon.position.lerp(target, 0.04); // 한 번에 확 가지 않고 부드럽게 따라감
+  // 1. 다층 배경 그라데이션 + 궤적 잔상
+  drawBackdrop(bloat);
 
-  // 달 크기(moonSize)를 기준으로 먹는 범위를 계산
-  // 지금은 값만 계산하고, 물방울을 지우거나 달 크기를 바꾸지는 않음
-  absorbRadius = moonSize * 0.85;
+  // 2. 달 이동 (하극상: 부풀수록 파도 압력에 밀려 출렁임)
+  let targetX = moonStarted ? mouseX : width * 0.5 + sin(frameCount * 0.012) * 165;
+  let targetY = moonStarted
+    ? constrain(mouseY, 68, height * 0.76)
+    : height * 0.42 + cos(frameCount * 0.015) * 28;
 
-  // 2. 수면: 살랑이는 곡선으로 바다의 표면을 그려줌
-  noStroke();
-  fill(12, 30, 60, 80);
-  beginShape();
-  vertex(0, height);
-  for (let x = 0; x <= width; x += 20) {
-    vertex(x, surfaceY(x));
-  }
-  vertex(width, height);
-  endShape(CLOSE);
+  let target = createVector(targetX, targetY);
+  let spring = p5.Vector.sub(target, moonPos).mult(0.018);
+  let waveLiftForce = isExploding ? -0.55 : -bloat * 0.14;
 
-  // 수면의 윤곽선: 파도의 능선을 살짝 밝게
-  noFill();
-  stroke(120, 165, 220, 45);
-  strokeWeight(1);
-  beginShape();
-  for (let x = 0; x <= width; x += 20) {
-    vertex(x, surfaceY(x));
-  }
-  endShape();
+  moonVel.add(spring);
+  moonVel.y += waveLiftForce;
+  moonVel.mult(0.87);
+  moonPos.add(moonVel);
+  moonPos.x = constrain(moonPos.x, 60, width - 60);
+  moonPos.y = constrain(moonPos.y, 52, height - 55);
 
-  // 3. 바위 (물에 잠긴 실루엣)
-  rock.display();
-
-  // 4. 수면 곡선 위에서 물방울이 태어남
-  for (let i = 0; i < 4; i++) {
-    let x = random(width);
-    let slope = cos(x * 0.012 + frameCount * 0.02); // 그 지점 수면의 기울기
-    let pos = createVector(x, surfaceY(x));
-    let vel = createVector(slope * 0.5 + random(-0.15, 0.15), random(-1.3, -0.5));
-    system.addParticle(pos, vel);
+  // 3. 임계점 도달 -> 초신성 전환
+  if (!isExploding && moonSize >= MAX_MOON_SIZE) {
+    isExploding = true;
+    explodeTimer = EXPLODE_DURATION;
+    moonVel.y -= 4.2;
+    shockwaves.push({ r: moonSize * 0.5, alpha: 230, hue: "nova" });
+    shockwaves.push({ r: moonSize * 0.25, alpha: 180, hue: "ember" });
   }
 
-  // 이번 프레임에 달이 얼마나 커졌는지 기억하는 변수
-  // (한 프레임에 여러 개가 닿아도 최대 +3까지만 오르게 함)
-  let frameGrowth = 0;
-
-  // 폭발 중에는 달 대신 밀어내는 힘(Repeller)을 달 위치에 만듦
-  // (평소에는 쓰지 않고, 폭발할 때만 잠깐 사용)
-  let blast = null;
   if (isExploding) {
-    blast = new Repeller(moon.position, 0.9, 200); // 힘 0.9, 범위 200
+    explodeTimer--;
+    if (explodeTimer % 9 === 0) {
+      shockwaves.push({ r: moonSize * 0.55, alpha: 150, hue: "nova" });
+    }
+    if (explodeTimer <= 0) {
+      isExploding = false;
+      moonSize = BASE_MOON_SIZE;
+    }
   }
 
-  // 5. 모든 물방울에 힘을 적용
-  for (let p of system.particles) {
-    p.applyForce(createVector(0.02, 0)); // 아주 약한 바닷물의 흐름
-    p.applyForce(createVector(0, 0.02)); // 중력: 솟아오른 물방울이 다시 떨어짐
+  // 4. 필라멘트 파도 업데이트 & 렌더 (인력 흡수 -> 초신성 척력)
+  let absorbRadius = moonSize * 0.9;
+  let frameGrowth = 0;
+  let burstProgress = isExploding ? 1 - explodeTimer / EXPLODE_DURATION : 0;
+
+  for (let f of filaments) {
+    f.prev.set(f.pos.x, f.pos.y);
+
+    let toMoon = p5.Vector.sub(moonPos, f.pos);
+    let distSq = max(toMoon.magSq(), 160);
+    let d = sqrt(distSq);
+    let dir = toMoon.div(d);
 
     if (isExploding) {
-      // 폭발 중에는 달이 당기지 않고 바깥으로 세게 밀어냄
-      p.applyForce(blast.calculateForce(p));
+      // 하극상: 품었던 에너지를 방사형 척력으로 분출
+      let repel = (1 - burstProgress * 0.55) * (5200 / distSq);
+      repel = constrain(repel, 0.08, 2.4);
+      f.vel.add(dir.mult(-repel));
+      f.vel.rotate(sin(f.phase + frameCount * 0.1) * 0.03);
     } else {
-      p.applyForce(moon.calculateForce(p)); // 평소에는 달이 끌어당김
-    }
-    p.applyForce(rock.calculateForce(p)); // 바위가 밀어냄
+      // 평소엔 달을 감아 오르는 와류 인력
+      let swirl = createVector(-dir.y, dir.x).mult(0.055 * (1 + bloat * 0.8));
+      let pull = d < absorbRadius * 2.4 ? 0.16 + bloat * 0.12 : 0.025;
+      f.vel.add(dir.mult(pull));
+      f.vel.add(swirl);
 
-    // 달과 물방울 사이의 거리 구하기
-    let d = dist(p.position.x, p.position.y, moon.position.x, moon.position.y);
-
-    // 폭발 중이 아닐 때만 달이 물방울을 먹음
-    if (!isExploding && d < absorbRadius && p.lifespan > 0) {
-      // 천천히 흐려지는 대신 바로 사라지게 함 (-1이면 죽은 것으로 처리됨)
-      p.lifespan = -1;
-
-      // 먹힌 자리에 작은 빛 원을 잠깐 남김 (약 4프레임 동안 보임)
-      eatEffects.push({
-        x: p.position.x,
-        y: p.position.y,
-        size: random(14, 22), // 빛 원의 지름
-        timer: 4, // 남은 프레임 수
-      });
-
-      // 먹은 개수 세기
-      eatenCount += 1;
-
-      // 물방울 하나를 먹을 때마다 달을 0.8씩 키움
-      // 단, 이번 프레임에 이미 3만큼 컸다면 더 키우지 않음
-      if (frameGrowth < 3) {
-        let add = min(0.8, 3 - frameGrowth); // 3을 넘지 않는 만큼만 더함
-        moonSize += add;
+      if (d < absorbRadius && frameGrowth < MAX_GROWTH_PER_FRAME) {
+        let add = min(GROWTH_PER_HIT, MAX_GROWTH_PER_FRAME - frameGrowth);
+        moonSize = min(MAX_MOON_SIZE, moonSize + add);
         frameGrowth += add;
+        if (random() < 0.04) {
+          shockwaves.push({ r: moonSize * 0.52, alpha: 65, hue: "bloat" });
+        }
       }
     }
-  }
 
-  // 달 크기는 최대 크기를 넘을 수 없음
-  moonSize = min(moonSize, MAX_MOON_SIZE);
+    // 수면 복원력(선 없이 층으로만 유지)
+    let waveTargetY =
+      f.baseY +
+      sin(f.pos.x * 0.011 + frameCount * 0.022 + f.phase) * 24 -
+      bloat * 26;
+    f.vel.y += (waveTargetY - f.pos.y) * 0.0032;
+    f.vel.mult(isExploding ? 0.955 : 0.925);
+    f.pos.add(f.vel);
 
-  // 달이 최대 크기에 닿았고 아직 폭발 중이 아니면 바로 폭발 시작
-  if (moonSize >= MAX_MOON_SIZE && !isExploding) {
-    isExploding = true; // 폭발 중으로 바꿈
-    explodeTimer = 35; // 35프레임 동안 폭발
-
-    // 폭발하는 순간 달 주변에서 물방울을 사방으로 튀어나가게 함
-    for (let i = 0; i < 60; i++) {
-      let angle = random(TWO_PI); // 아무 방향이나 골라서
-      let offset = createVector(cos(angle), sin(angle)).mult(random(10, 30));
-      let pos = p5.Vector.add(moon.position, offset); // 달 근처에서 시작
-      let vel = createVector(cos(angle), sin(angle)).mult(random(2, 6)); // 바깥으로 튀어나감
-      system.addParticle(pos, vel);
+    // 경계 순환
+    if (f.pos.x < -20) {
+      f.pos.x = width + 15;
+      f.prev.x = f.pos.x;
+    } else if (f.pos.x > width + 20) {
+      f.pos.x = -15;
+      f.prev.x = f.pos.x;
     }
-  }
-
-  // 폭발 중이면 타이머를 하나씩 줄이고, 0이 되면 폭발 종료
-  if (isExploding) {
-    explodeTimer -= 1;
-    if (explodeTimer <= 0) {
-      isExploding = false; // 폭발 끝
-      explodeTimer = 0;
-      resetEatenCount(); // 달을 처음 크기로 되돌림
+    if (f.pos.y > height + 15) {
+      f.pos.y = height * 0.65;
+      f.prev.y = f.pos.y;
+    } else if (f.pos.y < -15) {
+      f.pos.y = height * 0.85;
+      f.prev.y = f.pos.y;
     }
+
+    // 선분 궤적 드로잉
+    let col = getFilamentColor(d / 320, bloat, isExploding, burstProgress);
+    stroke(col);
+    strokeWeight(f.weight * (isExploding ? 1.25 : 0.95 + bloat * 0.35));
+    line(f.prev.x, f.prev.y, f.pos.x, f.pos.y);
   }
 
-  // 6. 물방울과 달을 그림
-  system.run();
-  moon.display();
+  // 5. 달 뒤편 충격파 & 오비탈 링
+  drawShockwaves();
+  drawMoonWithAura(bloat, isExploding, burstProgress);
 
-  // 먹힌 자리에 남은 작은 빛 원을 그림
-  noStroke();
-  for (let i = eatEffects.length - 1; i >= 0; i--) {
-    let e = eatEffects[i];
-    // 남은 시간이 적을수록 점점 옅어짐
-    let alpha = (e.timer / 4) * 220;
-    fill(210, 240, 255, alpha); // 밝은 하늘빛
-    ellipse(e.x, e.y, e.size, e.size);
+  // 6. 미니멀 캡션 (상단 좌측 얇은 타이포)
+  drawMinimalHud(bloat, isExploding);
+}
 
-    // 흰색 속빛을 조금 더 작게 겹쳐서 반짝이는 느낌
-    fill(255, 255, 255, alpha);
-    ellipse(e.x, e.y, e.size * 0.45, e.size * 0.45);
+function drawBackdrop(bloat) {
+  let ctx = drawingContext;
+  let grad = ctx.createLinearGradient(0, 0, 0, height);
+  grad.addColorStop(0, "#050811");
+  grad.addColorStop(0.55, bloat > 0.45 ? "#170d1f" : "#0b1629");
+  grad.addColorStop(1, "#03050a");
 
-    e.timer -= 1; // 한 프레임 지날 때마다 줄어듦
-    if (e.timer <= 0) {
-      eatEffects.splice(i, 1); // 4프레임이 지나면 목록에서 지움
+  ctx.save();
+  ctx.globalAlpha = isExploding ? 0.16 : 0.24;
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+}
+
+function getFilamentColor(normDist, bloat, exploding, burstProgress) {
+  let t = constrain(1 - normDist, 0, 1);
+  if (exploding) {
+    let c = lerpColor(color(255, 115, 70), color(255, 244, 205), 1 - burstProgress);
+    c.setAlpha(135 + t * 95);
+    return c;
+  }
+  let cold = lerpColor(color(36, 92, 148), color(120, 224, 235), t);
+  let warm = lerpColor(color(138, 44, 96), color(255, 184, 152), t);
+  let c = lerpColor(cold, warm, bloat);
+  c.setAlpha(75 + t * 115);
+  return c;
+}
+
+function drawShockwaves() {
+  noFill();
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    let s = shockwaves[i];
+    if (s.hue === "nova") {
+      stroke(255, 185, 130, s.alpha);
+      strokeWeight(2.2);
+    } else if (s.hue === "ember") {
+      stroke(255, 95, 110, s.alpha);
+      strokeWeight(1.2);
+    } else {
+      stroke(235, 165, 195, s.alpha);
+      strokeWeight(1.0);
     }
-  }
+    ellipse(moonPos.x, moonPos.y, s.r * 2, s.r * 2);
 
-  // 7. 안내 글자
-  noStroke();
-  fill(170, 200, 235, 120);
-  textAlign(CENTER);
-  textSize(13);
-  if (moonStarted) {
-    text("달이 물을 당기고, 바위가 물을 밀어냅니다", width / 2, 30);
+    s.r += s.hue === "nova" ? 9.5 : 4.2;
+    s.alpha *= 0.93;
+    if (s.alpha < 4) shockwaves.splice(i, 1);
+  }
+}
+
+function drawMoonWithAura(bloat, exploding, burstProgress) {
+  let ctx = drawingContext;
+  let jitter = bloat > 0.5 ? (bloat - 0.5) * 11 : 0;
+  let x = moonPos.x + random(-jitter, jitter);
+  let y = moonPos.y + random(-jitter, jitter);
+  let scaleBoost = exploding ? 1 + sin(burstProgress * PI) * 0.24 : 1;
+  let drawSize = moonSize * scaleBoost;
+
+  // 후광
+  let auraR = drawSize * (exploding ? 1.55 : 0.95 + bloat * 0.45);
+  let g = ctx.createRadialGradient(x, y, drawSize * 0.15, x, y, auraR);
+  if (exploding) {
+    g.addColorStop(0, "rgba(255, 245, 210, 0.55)");
+    g.addColorStop(0.5, "rgba(255, 105, 65, 0.25)");
+    g.addColorStop(1, "rgba(255, 105, 65, 0)");
   } else {
-    text("마우스를 움직여 달을 불러보세요", width / 2, 30);
+    g.addColorStop(0, `rgba(${Math.round(lerp(150, 255, bloat))}, ${Math.round(lerp(220, 145, bloat))}, 255, 0.26)`);
+    g.addColorStop(1, "rgba(20, 40, 80, 0)");
   }
-}
+  ctx.save();
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, auraR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
-// 수면의 높이: 가로 위치에 따라 살랑살랑 물결치는 곡선
-function surfaceY(x) {
-  return 402 + sin(x * 0.012 + frameCount * 0.02) * 5;
-}
+  // 회전 오비탈 링(팽창할수록 기울기·두께 변화)
+  push();
+  translate(x, y);
+  rotate(frameCount * (0.008 + bloat * 0.03));
+  noFill();
+  stroke(exploding ? color(255, 220, 160, 180) : color(190, 225, 255, 55 + bloat * 90));
+  strokeWeight(1 + bloat * 1.4);
+  ellipse(0, 0, drawSize * 1.28, drawSize * 0.42);
+  pop();
 
-// 폭발이 끝났을 때 달을 처음 상태로 되돌리는 함수
-// (폭발 기능을 만들면 폭발이 끝나는 순간 이 함수를 부르면 됨)
-function resetEatenCount() {
-  eatenCount = 0;
-  moonSize = BASE_MOON_SIZE;
-}
-
-// 파티클 하나 (물방울 하나)
-class Particle {
-  constructor(position, velocity) {
-    this.acceleration = createVector(0, 0);
-    this.velocity = velocity.copy();
-    this.position = position.copy();
-    this.lifespan = 255; // 수명: 255에서 시작해서 0이 되면 사라짐
-    this.w = random(1.2, 3.0); // 물방울 크기
-  }
-
-  run() {
-    this.update();
-    this.display();
-  }
-
-  // 힘을 받으면 가속도에 더해짐
-  applyForce(aForce) {
-    this.acceleration.add(aForce);
-  }
-
-  update() {
-    this.velocity.add(this.acceleration);
-    this.velocity.mult(0.95); // 물의 저항: 속도가 조금씩 줄어듦
-    this.position.add(this.velocity);
-    this.lifespan -= 1.0; // 아주 천천히 옅어지며 사라짐
-    this.acceleration = createVector(0, 0);
-  }
-
-  display() {
-    noStroke();
-    let alpha = this.lifespan * 0.55; // 수명이 다할수록 옅어짐
-
-    // 물방울 주위의 아주 옅은 물빛 (물비린내 대신 은은한 번짐)
-    fill(110, 165, 230, alpha * 0.12);
-    ellipse(this.position.x, this.position.y, this.w * 2.6, this.w * 2.6);
-
-    // 살아 있는 동안은 달빛을 받아 밝게, 수명이 다할수록 짙은 파랑으로
-    let c = lerpColor(color(70, 130, 200), color(205, 230, 255), this.lifespan / 255);
-    c.setAlpha(alpha);
-    fill(c);
-    ellipse(this.position.x, this.position.y, this.w, this.w);
-  }
-
-  isDead() {
-    return this.lifespan < 0;
-  }
-}
-
-// 파티클을 만들고 관리하는 시스템
-class ParticleSystem {
-  constructor(position) {
-    this.origin = position.copy();
-    this.particles = [];
-  }
-
-  // 위치와 속도를 넘겨주면 그 자리에서 새 파티클이 태어남
-  addParticle(position, velocity) {
-    this.particles.push(new Particle(position, velocity));
-  }
-
-  run() {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      let p = this.particles[i];
-      p.run();
-      if (p.isDead()) {
-        this.particles.splice(i, 1); // 수명이 다한 파티클은 지움
-      }
-    }
-  }
-}
-
-// 끌어당기는 힘 (달)
-class Attractor {
-  constructor(position, strength) {
-    this.position = position.copy();
-    this.strength = strength;
-  }
-
-  // 물방울을 자기 쪽으로 당기는 힘을 계산
-  calculateForce(p) {
-    let force = p5.Vector.sub(this.position, p.position);
-    force.setMag(this.strength);
-    return force;
-  }
-
-  display() {
-    let ctx = drawingContext; // 그림을 직접 그리는 도구
-    let x = this.position.x;
-    let y = this.position.y;
-
-    // 1. 달 주변의 빛무리: 부드러운 원형 그라데이션
-    let g = ctx.createRadialGradient(x, y, 2, x, y, 46);
-    g.addColorStop(0, "rgba(190,220,255,0.20)");
-    g.addColorStop(0.5, "rgba(120,170,240,0.05)");
-    g.addColorStop(1, "rgba(80,130,255,0)");
-    ctx.save();
-    ctx.fillStyle = g;
+  // 기존 달 이미지 유지
+  ctx.save();
+  ctx.globalAlpha = exploding ? 0.98 : 0.85 + bloat * 0.14;
+  ctx.drawImage(moonImg, x - drawSize / 2, y - drawSize / 2, drawSize, drawSize);
+  if (bloat > 0.15 || exploding) {
+    ctx.globalCompositeOperation = "screen";
+    ctx.fillStyle = exploding
+      ? "rgba(255, 130, 75, 0.35)"
+      : `rgba(235, 95, 135, ${bloat * 0.28})`;
     ctx.beginPath();
-    ctx.arc(x, y, 46, 0, Math.PI * 2);
+    ctx.arc(x, y, drawSize * 0.48, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
-
-    // 2. 진짜 달 사진 (배경이 투명한 동그란 사진이라 그대로 그리면 됨)
-    // moonSize 값을 사용해서 달의 크기를 바꿈 (가운데가 기준이 되도록 절반씩 뺌)
-    ctx.drawImage(moonImg, x - moonSize / 2, y - moonSize / 2, moonSize, moonSize);
   }
+  ctx.restore();
 }
 
-// 밀어내는 힘 (바위)
-class Repeller {
-  constructor(position, strength, radius) {
-    this.position = position.copy();
-    this.strength = strength;
-    this.radius = radius;
-  }
+function drawMinimalHud(bloat, exploding) {
+  noStroke();
+  textAlign(LEFT, TOP);
+  textSize(11);
+  fill(210, 225, 245, 130);
 
-  // 가까이 있는 물방울만 바깥으로 밀어냄
-  calculateForce(p) {
-    let force = p5.Vector.sub(p.position, this.position);
-    let d = force.mag();
-    if (d < this.radius) {
-      force.setMag(this.strength);
-      return force;
-    }
-    return createVector(0, 0);
-  }
-
-  display() {
-    // 물을 막아서는 바위 (꼭짓점을 이어서 그림)
-    fill(9, 16, 30);
-    stroke(110, 150, 200, 55); // 달빛이 스치는 바위 윗면
-    beginShape();
-    vertex(this.position.x - 130, this.position.y + 40);
-    vertex(this.position.x - 85, this.position.y - 10);
-    vertex(this.position.x - 30, this.position.y - 50);
-    vertex(this.position.x + 25, this.position.y - 42);
-    vertex(this.position.x + 80, this.position.y - 8);
-    vertex(this.position.x + 130, this.position.y + 40);
-    endShape(CLOSE);
+  if (!moonStarted) {
+    text("MOVE CURSOR · SUMMON THE MOON", 18, 16);
+  } else if (exploding) {
+    fill(255, 195, 155, 210);
+    text("SUPERNOVA · REPELLING THE TIDE", 18, 16);
+  } else {
+    text(`ABSORBING TIDE · ${Math.round(bloat * 100)}%`, 18, 16);
   }
 }
