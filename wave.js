@@ -1,7 +1,7 @@
 const PARTICLE_COUNT = 650;
 const BLUE_PALETTE = [[35, 95, 215, 175], [95, 175, 255, 190], [165, 235, 255, 210]];
 let moonPull = 0.25, waveForce = 0.1, forceBalance = 0;
-let moonSize = 80, minSize = 40, maxSize = 220;
+let moonSize = 80, targetMoonSize = 80, minSize = 40, maxSize = 220;
 let moonImg = new Image(), moonImgLoaded = false, particles = [], moonX, moonY;
 
 moonImg.onload = () => { moonImgLoaded = true; };
@@ -29,6 +29,9 @@ function draw() {
   moonX = lerp(moonX, mouseX || width / 2, 0.05);
   moonY = lerp(moonY, mouseY || height / 2 - 50, 0.05);
 
+  // 목표 크기를 천천히 따라가며 눈에 띄게 조금씩 커짐
+  moonSize = lerp(moonSize, targetMoonSize, 0.04);
+
   drawMoonImage(moonX, moonY, moonSize);
   for (let p of particles) {
     p.pullAndAbsorb(moonX, moonY);
@@ -38,16 +41,10 @@ function draw() {
 }
 
 function drawMoonImage(x, y, size) {
-  // 현재 달 크기가 직관적으로 보이도록 얇은 외곽 기준선 표시
-  noFill();
-  stroke(165, 235, 255, 90);
-  strokeWeight(1.5);
-  circle(x, y, size + 8);
-  noStroke();
-
   if (moonImgLoaded && moonImg.complete) {
     drawingContext.drawImage(moonImg, x - size / 2, y - size / 2, size, size);
   } else {
+    noStroke();
     fill(220, 226, 240);
     circle(x, y, size);
   }
@@ -73,11 +70,10 @@ class WaveParticle {
     let dir = p5.Vector.sub(createVector(mx, my), this.pos);
     let d = dir.mag();
     dir.normalize();
-    if (d < 420) this.acc.add(dir.mult(moonPull * 1.35));
+    if (d < 420) this.acc.add(dir.mult(moonPull * 1.2));
 
-    // 흡수 반경을 넓혀 입자가 달에 닿을 때 확실히 커지도록 조정
-    if (d < moonSize * 0.65) {
-      moonSize = min(maxSize, moonSize + moonPull * 1.85);
+    if (d < moonSize * 0.55) {
+      targetMoonSize = min(maxSize, targetMoonSize + 0.18);
       this.reset();
     }
   }
