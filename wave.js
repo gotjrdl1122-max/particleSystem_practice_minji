@@ -15,9 +15,13 @@ moonImg.onerror = () => {
 moonImg.src = 'assets/moon_round.png';
 
 function setup() {
-  createCanvas(800, 600);
+  createCanvas(windowWidth, windowHeight);
   moonX = width / 2; moonY = height / 2 - 50;
   for (let i = 0; i < PARTICLE_COUNT; i++) particles.push(new WaveParticle(i));
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
 }
 
 function draw() {
