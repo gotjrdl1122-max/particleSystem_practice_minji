@@ -1,356 +1,308 @@
-// 파도 스케치 리부트 : 잉크 궤적 & 초신성 하극상 (바다 실루엣 복원 + 950 파티클 + 달 무회전)
+let particles = [];
+const NUM_PARTICLES = 450;
 
-const BASE_MOON_SIZE = 84;
-const MAX_MOON_SIZE = 158;
-const MIN_MOON_SIZE = 54;
-const GROWTH_PER_HIT = 0.06;
-const MAX_GROWTH_PER_FRAME = 2.6;
-const FILAMENT_COUNT = 950;
-
-let moonPos;
-let moonVel;
-let moonSize = BASE_MOON_SIZE;
-let moonStarted = false;
-
-let tidePressure = 0;
-let moonSquash = 0;
-
-let isExploding = false;
-let explodeTimer = 0;
-const EXPLODE_DURATION = 46;
-
+let moon;
 let shockwaves = [];
-let filaments = [];
-
-let moonImg = new Image();
-moonImg.src = "assets/moon_round.png";
 
 function setup() {
   createCanvas(windowWidth, windowHeight);
-  moonPos = createVector(width * 0.56, height * 0.36);
-  moonVel = createVector(0, 0);
+  colorMode(HSB, 360, 100, 100, 100);
+  noCursor();
 
-  for (let i = 0; i < FILAMENT_COUNT; i++) {
-    let baseX = random(width);
-    let baseY = random(height * 0.52, height * 1.0);
-    filaments.push({
-      pos: createVector(baseX, baseY),
-      prev: createVector(baseX, baseY),
-      vel: createVector(random(-0.8, 0.8), 0),
-      baseY: baseY,
-      phase: random(TWO_PI),
-      weight: random(0.8, 2.4),
-      layer: random(0.4, 1.0),
-    });
+  moon = new Moon(width / 2, height / 2);
+
+  for (let i = 0; i < NUM_PARTICLES; i++) {
+    particles.push(new WaveParticle(random(width), random(height)));
   }
+}
+
+function draw() {
+  // 잔상이 은은하게 남는 깊은 밤바다 배경
+  background(225, 45, 7, 22);
+
+  // 폭발 시 충격파(링) 그리기
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    shockwaves[i].update();
+    shockwaves[i].display();
+    if (shockwaves[i].isDead()) {
+      shockwaves.splice(i, 1);
+    }
+  }
+
+  // 달 업데이트 (마우스 부드럽게 따라감)
+  moon.update(mouseX, mouseY);
+
+  // 파티클 업데이트 & 달과의 상호작용
+  for (let p of particles) {
+    moon.interact(p);
+    p.update();
+    p.display();
+  }
+
+  // 달을 가장 위에 그리기
+  moon.display();
+
+  // 하단 미니멀 상태 표시 (발표할 때 상태 변화가 한눈에 보이도록)
+  drawStatusHUD();
 }
 
 function windowResized() {
   resizeCanvas(windowWidth, windowHeight);
 }
 
-function mouseMoved() {
-  moonStarted = true;
+// ==========================================
+// 🌕 Moon 클래스 (흡수 -> 과부하 -> 폭발)
+// ==========================================
+class Moon {
+  constructor(x, y) {
+    this.pos = createVector(x, y);
+    this.baseRadius = 26;
+    this.maxRadius = 95;
+    this.radius = this.baseRadius;
+    this.state = "ABSORB"; // "ABSORB" or "EXPLODE"
+    this.explodeTimer = 0;
+    this.absorbedCount = 0;
+  }
+
+  update(tx, ty) {
+    // 마우스 위치로 부드럽게 이동 (0이 아닐 때)
+    if (tx !== 0 || ty !== 0) {
+      let target = createVector(tx, ty);
+      this.pos.lerp(target, 0.12);
+    }
+
+    if (this.state === "EXPLODE") {
+      this.explodeTimer--;
+      // 폭발 직후 빠르게 수축
+      this.radius = lerp(this.radius, this.baseRadius, 0.12);
+
+      if (this.explodeTimer <= 0) {
+        this.state = "ABSORB";
+        this.radius = this.baseRadius;
+        this.absorbedCount = 0;
+      }
+    }
+  }
+
+  interact(p) {
+    let force = p5.Vector.sub(this.pos, p.pos);
+    let d = force.mag();
+    d = constrain(d, 5, 450);
+
+    if (this.state === "ABSORB") {
+      // 1) 끌어당기는 힘 (Attractor)
+      let strength = (1.6 * (this.radius / this.baseRadius)) / (d * 0.045);
+      strength = constrain(strength, 0, 0.85);
+      force.normalize();
+      force.mult(strength);
+      p.applyForce(force);
+
+      // 2) 달과 충돌하면 흡수 -> 달이 커짐!
+      if (d < this.radius * 0.92) {
+        this.radius += 0.35; // 요청하신 moonSize += 부분
+        this.absorbedCount++;
+        p.respawn(this.pos); // 흡수된 파티클은 먼 바다에서 다시 생성
+
+        // 3) 일정 크기 이상 커지면 폭발(초신성)로 전환!
+        if (this.radius >= this.maxRadius) {
+          this.triggerExplosion();
+        }
+      }
+    } else if (this.state === "EXPLODE") {
+      // Repeller: 모든 파티클을 바깥으로 강하게 밀어냄
+      let repel = p5.Vector.sub(p.pos, this.pos);
+      let dist = max(repel.mag(), 8);
+      if (dist < 480) {
+        repel.normalize();
+        let push = map(dist, 8, 480, 3.8, 0.15);
+        repel.mult(push);
+        p.applyForce(repel);
+        p.excite(); // 폭발할 때 파티클 밝게 빛나도록
+      }
+    }
+  }
+
+  triggerExplosion() {
+    this.state = "EXPLODE";
+    this.explodeTimer = 55; // 약 1초간 척력 유지
+    shockwaves.push(new Shockwave(this.pos.x, this.pos.y, this.maxRadius));
+
+    // 폭발하는 순간 품고 있던 파티클들을 한 번에 방사형으로 뿜어냄
+    for (let p of particles) {
+      let dir = p5.Vector.sub(p.pos, this.pos);
+      if (dir.mag() < 1) dir = p5.Vector.random2D();
+      dir.normalize();
+      let blast = random(9, 22);
+      p.vel = dir.mult(blast);
+      p.excite();
+    }
+  }
+
+  display() {
+    push();
+    // 임계치에 가까워질수록 과부하 비율 (0 ~ 1)
+    let ratio = constrain(
+      map(this.radius, this.baseRadius, this.maxRadius, 0, 1),
+      0,
+      1
+    );
+
+    // 과부하 시 미세하게 떨리는 연출
+    let shake = this.state === "ABSORB" ? pow(ratio, 3) * 4.5 : 0;
+    translate(
+      this.pos.x + random(-shake, shake),
+      this.pos.y + random(-shake, shake)
+    );
+
+    // 은백색(차분함) -> 붉은 주황색(임계/폭발) 컬러 변화
+    let hue = lerp(210, 18, pow(ratio, 1.5));
+    let sat = lerp(18, 90, ratio);
+    let bri = lerp(95, 100, ratio);
+
+    if (this.state === "EXPLODE") {
+      hue = 38;
+      sat = 40;
+      bri = 100;
+    }
+
+    // 바깥쪽 글로우 (밤티 안 나게 다층 알파 레이어)
+    noStroke();
+    for (let i = 4; i >= 1; i--) {
+      let r = this.radius * (1 + i * 0.42);
+      fill(hue, sat, bri, 5 / i);
+      circle(0, 0, r * 2);
+    }
+
+    // 달 본체
+    fill(hue, sat * 0.55, bri, 95);
+    circle(0, 0, this.radius * 2);
+
+    // 달 표면의 얇은 림 라이트
+    noFill();
+    stroke(hue, sat * 0.3, 100, 50);
+    strokeWeight(1.5);
+    circle(0, 0, this.radius * 2 - 2);
+
+    pop();
+  }
 }
 
-function draw() {
-  if (!moonImg.complete) return;
+// ==========================================
+// 🌊 WaveParticle 클래스 (파도 파티클)
+// ==========================================
+class WaveParticle {
+  constructor(x, y) {
+    this.pos = createVector(x, y);
+    this.vel = p5.Vector.random2D().mult(random(0.5, 2));
+    this.acc = createVector(0, 0);
+    this.maxSpeed = 6.5;
+    this.size = random(2.2, 4.8);
+    this.baseHue = random(185, 215); // 깊은 청록~바다 블루
+    this.energy = 0; // 폭발 시 반짝임
+  }
 
-  let bloat = constrain(
-    (moonSize - BASE_MOON_SIZE) / (MAX_MOON_SIZE - BASE_MOON_SIZE),
+  applyForce(force) {
+    this.acc.add(force);
+  }
+
+  excite() {
+    this.energy = 1;
+  }
+
+  update() {
+    this.vel.add(this.acc);
+    // 평상시 속도 제한, 폭발 직후(energy 있을 때)는 빠르게 퍼짐
+    let limit = this.energy > 0.1 ? 18 : this.maxSpeed;
+    this.vel.limit(limit);
+    this.pos.add(this.vel);
+    this.acc.mult(0);
+
+    // 자연스러운 저항(감쇠)
+    this.vel.mult(0.985);
+    this.energy *= 0.94;
+
+    // 화면 밖으로 나가면 부드럽게 반대편에서 등장
+    if (this.pos.x < 0) this.pos.x = width;
+    if (this.pos.x > width) this.pos.x = 0;
+    if (this.pos.y < 0) this.pos.y = height;
+    if (this.pos.y > height) this.pos.y = 0;
+  }
+
+  respawn(moonPos) {
+    // 달에게 먹힌 파티클은 화면 가장자리 랜덤 위치에서 다시 파도로 태어남
+    let angle = random(TWO_PI);
+    let dist = max(width, height) * 0.52;
+    this.pos.set(moonPos.x + cos(angle) * dist, moonPos.y + sin(angle) * dist);
+    this.vel = p5.Vector.random2D().mult(random(0.5, 1.5));
+  }
+
+  display() {
+    noStroke();
+    // 폭발 에너지가 있으면 따뜻한 화이트-골드로, 평상시는 청록-블루로 빛남
+    let hue = lerp(this.baseHue, 42, this.energy);
+    let sat = lerp(65, 20, this.energy);
+    let bri = lerp(85, 100, this.energy);
+    let alpha = lerp(65, 95, this.energy);
+
+    // 은은한 번짐
+    fill(hue, sat, bri, alpha * 0.28);
+    circle(this.pos.x, this.pos.y, this.size * 2.8);
+
+    // 코어
+    fill(hue, sat, bri, alpha);
+    circle(this.pos.x, this.pos.y, this.size);
+  }
+}
+
+// ==========================================
+// 💥 Shockwave 클래스 (폭발 시 퍼지는 파동 링)
+// ==========================================
+class Shockwave {
+  constructor(x, y, startR) {
+    this.x = x;
+    this.y = y;
+    this.r = startR;
+    this.alpha = 85;
+  }
+
+  update() {
+    this.r += 16;
+    this.alpha -= 2.4;
+  }
+
+  display() {
+    noFill();
+    stroke(35, 35, 100, this.alpha);
+    strokeWeight(map(this.alpha, 0, 85, 0.5, 4));
+    circle(this.x, this.y, this.r * 2);
+  }
+
+  isDead() {
+    return this.alpha <= 0;
+  }
+}
+
+// ==========================================
+// 하단 미니멀 상태 표시 (HUD)
+// ==========================================
+function drawStatusHUD() {
+  let ratio = constrain(
+    map(moon.radius, moon.baseRadius, moon.maxRadius, 0, 1),
     0,
     1
   );
-  let moonMass = lerp(1.0, 4.2, bloat);
-
-  drawBackdrop(bloat);
-  drawSeaLayers(bloat); // 1. 바다 층 먼저 렌더
-
-  // 2. 달 이동 (무회전 유지, 커서 복원력 + 파도 반작용)
-  let targetX = moonStarted ? mouseX : width * 0.5 + sin(frameCount * 0.012) * 165;
-  let targetY = moonStarted
-    ? constrain(mouseY, 68, height * 0.68)
-    : height * 0.36 + cos(frameCount * 0.015) * 24;
-
-  let target = createVector(targetX, targetY);
-  let springStrength = moonStarted ? 0.009 : 0.016;
-  let spring = p5.Vector.sub(target, moonPos).mult(springStrength);
-  let waveLiftForce = isExploding ? -0.65 : -bloat * 0.16;
-
-  moonVel.add(spring);
-  moonVel.y += waveLiftForce;
-  moonVel.mult(isExploding ? 0.93 : 0.89);
-  moonPos.add(moonVel);
-  moonPos.x = constrain(moonPos.x, 60, width - 60);
-  moonPos.y = constrain(moonPos.y, 52, height * 0.78);
-
-  // 3. 임계점 도달 -> 초신성 전환
-  if (!isExploding && moonSize >= MAX_MOON_SIZE) {
-    isExploding = true;
-    explodeTimer = EXPLODE_DURATION;
-    moonVel.y -= 4.8;
-    moonVel.x += random(-2.2, 2.2);
-    shockwaves.push({ r: moonSize * 0.5, alpha: 230, hue: "nova" });
-    shockwaves.push({ r: moonSize * 0.25, alpha: 180, hue: "ember" });
-  }
-
-  if (isExploding) {
-    explodeTimer--;
-    if (explodeTimer % 9 === 0) {
-      shockwaves.push({ r: moonSize * 0.55, alpha: 150, hue: "nova" });
-    }
-    if (explodeTimer <= 0) {
-      isExploding = false;
-      moonSize = BASE_MOON_SIZE;
-      tidePressure = 0;
-    }
-  }
-
-  // 4. 필라멘트 파도 <-> 달 양방향 상호작용
-  let absorbRadius = moonSize * 0.9;
-  let frameGrowth = 0;
-  let framePressure = 0;
-  let reactionAccum = createVector(0, 0);
-  let burstProgress = isExploding ? 1 - explodeTimer / EXPLODE_DURATION : 0;
-
-  for (let f of filaments) {
-    f.prev.set(f.pos.x, f.pos.y);
-
-    let toMoon = p5.Vector.sub(moonPos, f.pos);
-    let distSq = max(toMoon.magSq(), 160);
-    let d = sqrt(distSq);
-    let dir = toMoon.div(d);
-
-    if (isExploding) {
-      let repel = (1 - burstProgress * 0.55) * (5800 / distSq);
-      repel = constrain(repel, 0.08, 2.6);
-      f.vel.add(dir.copy().mult(-repel));
-      f.vel.rotate(sin(f.phase + frameCount * 0.1) * 0.025);
-
-      if (d < absorbRadius * 1.4) {
-        reactionAccum.add(dir.copy().mult(-0.018 / moonMass));
-      }
-    } else {
-      let swirl = createVector(-dir.y, dir.x).mult(0.045 * (1 + bloat * 0.7));
-      let pull = d < absorbRadius * 2.1 ? 0.13 + bloat * 0.1 : 0.018;
-      f.vel.add(dir.copy().mult(pull));
-      f.vel.add(swirl);
-
-      if (d < absorbRadius) {
-        let speed = f.vel.mag();
-        framePressure += speed * f.weight;
-        reactionAccum.add(f.vel.copy().mult(0.02 / moonMass));
-
-        let tideDominates = framePressure > 110 && bloat < 0.72;
-        if (tideDominates) {
-          moonSize = max(MIN_MOON_SIZE, moonSize - 0.025);
-          moonSquash = lerp(moonSquash, -0.22, 0.15);
-        } else if (frameGrowth < MAX_GROWTH_PER_FRAME) {
-          let add = min(GROWTH_PER_HIT, MAX_GROWTH_PER_FRAME - frameGrowth);
-          moonSize = min(MAX_MOON_SIZE, moonSize + add);
-          frameGrowth += add;
-          moonSquash = lerp(moonSquash, 0.16, 0.12);
-
-          if (random() < 0.015) {
-            shockwaves.push({ r: moonSize * 0.52, alpha: 60, hue: "bloat" });
-          }
-        }
-        f.vel.add(dir.copy().mult(-0.2));
-      }
-    }
-
-    // 바다 수면 복원력 (하단 바다를 유지하도록 살짝 강하게)
-    let waveTargetY =
-      f.baseY +
-      sin(f.pos.x * 0.01 + frameCount * 0.022 + f.phase) * 20 -
-      bloat * 22;
-    f.vel.y += (waveTargetY - f.pos.y) * 0.008;
-    f.vel.mult(isExploding ? 0.95 : 0.915);
-    f.pos.add(f.vel);
-
-    if (f.pos.x < -20) {
-      f.pos.x = width + 15;
-      f.prev.x = f.pos.x;
-    } else if (f.pos.x > width + 20) {
-      f.pos.x = -15;
-      f.prev.x = f.pos.x;
-    }
-    if (f.pos.y > height + 15) {
-      f.pos.y = height * 0.62;
-      f.prev.y = f.pos.y;
-    } else if (f.pos.y < -15) {
-      f.pos.y = height * 0.85;
-      f.prev.y = f.pos.y;
-    }
-
-    let col = getFilamentColor(d / 340, bloat, isExploding, burstProgress, f.layer);
-    stroke(col);
-    strokeWeight(f.weight * (isExploding ? 1.2 : 0.85 + bloat * 0.3));
-    line(f.prev.x, f.prev.y, f.pos.x, f.pos.y);
-  }
-
-  moonVel.add(reactionAccum.limit(1.4));
-  tidePressure = lerp(tidePressure, framePressure, 0.12);
-  moonSquash *= 0.9;
-
-  drawShockwaves();
-  drawMoonWithAura(bloat, isExploding, burstProgress);
-  drawMinimalHud(bloat, isExploding, tidePressure > 110);
-}
-
-function drawBackdrop(bloat) {
-  let ctx = drawingContext;
-  let grad = ctx.createLinearGradient(0, 0, 0, height);
-  grad.addColorStop(0, "#050811");
-  grad.addColorStop(0.52, bloat > 0.45 ? "#180d20" : "#0b172b");
-  grad.addColorStop(1, "#03060c");
-
-  ctx.save();
-  ctx.globalAlpha = isExploding ? 0.18 : 0.28;
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, width, height);
-  ctx.restore();
-}
-
-function drawSeaLayers(bloat) {
-  // 수평선과 3개 파도 레이어로 바다 경계를 명확히 잡음
-  const layers = [
-    { yRatio: 0.56, amp: 14, freq: 0.008, speed: 0.015, col: color(14, 34, 58, 70) },
-    { yRatio: 0.68, amp: 20, freq: 0.011, speed: 0.022, col: color(10, 26, 48, 95) },
-    { yRatio: 0.82, amp: 26, freq: 0.013, speed: 0.028, col: color(7, 18, 36, 125) },
-  ];
-
-  noStroke();
-  for (let i = 0; i < layers.length; i++) {
-    let l = layers[i];
-    let c = isExploding
-      ? lerpColor(l.col, color(120, 45, 35, 95), 0.5)
-      : lerpColor(l.col, color(68, 28, 62, 95), bloat * 0.45);
-    fill(c);
-
-    beginShape();
-    vertex(0, height);
-    for (let x = 0; x <= width; x += 24) {
-      let lift = bloat * 24 + (isExploding ? 36 : 0);
-      let y =
-        height * l.yRatio -
-        lift +
-        sin(x * l.freq + frameCount * l.speed + i * 1.7) * l.amp;
-      vertex(x, y);
-    }
-    vertex(width, height);
-    endShape(CLOSE);
-  }
-}
-
-function getFilamentColor(normDist, bloat, exploding, burstProgress, layer) {
-  let t = constrain(1 - normDist, 0, 1);
-  if (exploding) {
-    let c = lerpColor(color(255, 115, 70), color(255, 244, 205), 1 - burstProgress);
-    c.setAlpha(110 + t * 105);
-    return c;
-  }
-  let cold = lerpColor(color(28, 82, 138), color(120, 224, 235), t);
-  let warm = lerpColor(color(138, 44, 96), color(255, 184, 152), t);
-  let c = lerpColor(cold, warm, bloat);
-  c.setAlpha((55 + t * 95) * layer);
-  return c;
-}
-
-function drawShockwaves() {
-  noFill();
-  for (let i = shockwaves.length - 1; i >= 0; i--) {
-    let s = shockwaves[i];
-    if (s.hue === "nova") {
-      stroke(255, 185, 130, s.alpha);
-      strokeWeight(2.2);
-    } else if (s.hue === "ember") {
-      stroke(255, 95, 110, s.alpha);
-      strokeWeight(1.2);
-    } else {
-      stroke(235, 165, 195, s.alpha);
-      strokeWeight(1.0);
-    }
-    ellipse(moonPos.x, moonPos.y, s.r * 2, s.r * 2);
-
-    s.r += s.hue === "nova" ? 9.5 : 4.2;
-    s.alpha *= 0.93;
-    if (s.alpha < 4) shockwaves.splice(i, 1);
-  }
-}
-
-function drawMoonWithAura(bloat, exploding, burstProgress) {
-  let ctx = drawingContext;
-  let jitter = bloat > 0.5 ? (bloat - 0.5) * 9 : 0;
-  let x = moonPos.x + random(-jitter, jitter);
-  let y = moonPos.y + random(-jitter, jitter);
-  let scaleBoost = exploding ? 1 + sin(burstProgress * PI) * 0.22 : 1;
-  let drawSize = moonSize * scaleBoost;
-
-  // 후광
-  let auraR = drawSize * (exploding ? 1.55 : 0.95 + bloat * 0.45);
-  let g = ctx.createRadialGradient(x, y, drawSize * 0.15, x, y, auraR);
-  if (exploding) {
-    g.addColorStop(0, "rgba(255, 245, 210, 0.55)");
-    g.addColorStop(0.5, "rgba(255, 105, 65, 0.25)");
-    g.addColorStop(1, "rgba(255, 105, 65, 0)");
-  } else {
-    g.addColorStop(0, `rgba(${Math.round(lerp(150, 255, bloat))}, ${Math.round(lerp(220, 145, bloat))}, 255, 0.26)`);
-    g.addColorStop(1, "rgba(20, 40, 80, 0)");
-  }
-  ctx.save();
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, auraR, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // 회전 오비탈 링 (달 본체는 회전하지 않음)
   push();
-  translate(x, y);
-  rotate(frameCount * (0.008 + bloat * 0.03));
-  noFill();
-  stroke(exploding ? color(255, 220, 160, 180) : color(190, 225, 255, 55 + bloat * 90));
-  strokeWeight(1 + bloat * 1.4);
-  ellipse(0, 0, drawSize * 1.28, drawSize * 0.42);
-  pop();
-
-  // 기존 달 이미지 유지 (회전 없이 축 찌그러짐만 반영)
-  let sx = 1 + moonSquash * 0.14;
-  let sy = 1 - moonSquash * 0.14;
-
-  ctx.save();
-  translate(x, y);
-  scale(sx, sy);
-  ctx.globalAlpha = exploding ? 0.98 : 0.85 + bloat * 0.14;
-  ctx.drawImage(moonImg, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
-  if (bloat > 0.15 || exploding) {
-    ctx.globalCompositeOperation = "screen";
-    ctx.fillStyle = exploding
-      ? "rgba(255, 130, 75, 0.35)"
-      : `rgba(235, 95, 135, ${bloat * 0.28})`;
-    ctx.beginPath();
-    ctx.arc(0, 0, drawSize * 0.48, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawMinimalHud(bloat, exploding, tideSurging) {
   noStroke();
-  textAlign(LEFT, TOP);
-  textSize(11);
-  fill(210, 225, 245, 130);
+  textFont("sans-serif");
+  textSize(12);
+  textAlign(LEFT, BOTTOM);
 
-  if (!moonStarted) {
-    text("MOVE CURSOR · SUMMON THE MOON", 18, 16);
-  } else if (exploding) {
-    fill(255, 195, 155, 210);
-    text("SUPERNOVA · MOON REPELLING TIDE", 18, 16);
-  } else if (tideSurging) {
-    fill(145, 225, 255, 215);
-    text(`TIDE > MOON · ERODING ${Math.round(bloat * 100)}%`, 18, 16);
-  } else {
-    text(`ABSORBING TIDE · ${Math.round(bloat * 100)}%`, 18, 16);
-  }
+  let label =
+    moon.state === "EXPLODE"
+      ? "STATE : SUPERNOVA (REPELLER)"
+      : `STATE : ABSORBING  |  MASS ${Math.round(ratio * 100)}%`;
+
+  fill(0, 0, 100, 55);
+  text(label, 24, height - 24);
+  pop();
 }
