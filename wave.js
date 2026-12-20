@@ -2,7 +2,8 @@ const PARTICLE_COUNT = 650;
 const BLUE_PALETTE = [[35, 95, 215, 175], [95, 175, 255, 190], [165, 235, 255, 210]];
 let moonPull = 0.25, waveForce = 0.1, forceBalance = 0, pushForce = 1.8;
 let moonSize = 80, targetMoonSize = 80, minSize = 40, maxSize = 220;
-let isExploding = false, explosionTimer = 0, moonImg = new Image(), moonImgLoaded = false, particles = [], moonX, moonY;
+let isExploding = false, explosionTimer = 0;
+let moonImg = new Image(), moonImgLoaded = false, particles = [], moonX, moonY;
 
 moonImg.onload = () => { moonImgLoaded = true; };
 moonImg.onerror = () => {
@@ -24,17 +25,39 @@ function draw() {
   forceBalance = sin(frameCount * 0.01);
   moonPull = map(forceBalance, -1, 1, 0.12, 0.65);
   waveForce = map(forceBalance, -1, 1, 0.55, 0.05);
-  if (isExploding && --explosionTimer <= 0) isExploding = false;
+
+  if (isExploding) {
+    explosionTimer--;
+    if (explosionTimer <= 0) {
+      isExploding = false;
+      targetMoonSize = 80; // 폭발 종료 후 원래 크기로 복귀
+    }
+  }
+
   moonX = lerp(moonX, mouseX || width / 2, 0.05);
   moonY = lerp(moonY, mouseY || height / 2 - 50, 0.05);
-  moonSize = lerp(moonSize, targetMoonSize, 0.04);
+
+  if (!isExploding) {
+    moonSize = lerp(moonSize, targetMoonSize, 0.04);
+  }
+
   drawMoonImage(moonX, moonY, moonSize);
-  for (let p of particles) { p.interact(moonX, moonY); p.update(); p.display(); }
+  for (let p of particles) {
+    p.interact(moonX, moonY);
+    p.update();
+    p.display();
+  }
 }
 
 function drawMoonImage(x, y, size) {
-  if (moonImgLoaded && moonImg.complete) drawingContext.drawImage(moonImg, x - size / 2, y - size / 2, size, size);
-  else { noStroke(); fill(220, 226, 240); circle(x, y, size); }
+  if (isExploding) return; // 폭발 중에는 달 모습 완전 소멸
+  if (moonImgLoaded && moonImg.complete) {
+    drawingContext.drawImage(moonImg, x - size / 2, y - size / 2, size, size);
+  } else {
+    noStroke();
+    fill(220, 226, 240);
+    circle(x, y, size);
+  }
 }
 
 class WaveParticle {
@@ -51,11 +74,18 @@ class WaveParticle {
     if (isExploding) { this.acc.add(dir.mult(-pushForce)); return; }
     if (d < 420) this.acc.add(dir.copy().mult((moonPull - waveForce * 0.35) * 1.2));
     if (d < moonSize * 0.55) {
-      if (waveForce > moonPull) { targetMoonSize = max(minSize, targetMoonSize - 0.16); this.vel.mult(-0.85); }
-      else {
+      if (waveForce > moonPull) {
+        targetMoonSize = max(minSize, targetMoonSize - 0.16);
+        this.vel.mult(-0.85);
+      } else {
         targetMoonSize = min(maxSize, targetMoonSize + 0.18);
         this.reset();
-        if (targetMoonSize >= maxSize) { isExploding = true; explosionTimer = 45; targetMoonSize = 80; }
+        if (targetMoonSize >= maxSize) {
+          isExploding = true;
+          explosionTimer = 45;
+          moonSize = 0;
+          targetMoonSize = 0;
+        }
       }
     }
   }
