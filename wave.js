@@ -1,7 +1,7 @@
 const PARTICLE_COUNT = 650;
 const BLUE_PALETTE = [[35, 95, 215, 175], [95, 175, 255, 190], [165, 235, 255, 210]];
-let moonPull = 0.25, waveForce = 0.1, forceBalance = 0;
-let moonImg = new Image(), moonImgLoaded = false, particles = [], moonX, moonY, moonSize = 80;
+let moonPull = 0.25, waveForce = 0.1, forceBalance = 0, moonSize = 80, maxSize = 160;
+let moonImg = new Image(), moonImgLoaded = false, particles = [], moonX, moonY;
 
 moonImg.onload = () => { moonImgLoaded = true; };
 moonImg.onerror = () => { moonImg = new Image(); moonImg.onload = () => { moonImgLoaded = true; }; moonImg.onerror = () => { moonImgLoaded = false; }; moonImg.src = 'assets/moon_round.jpg'; };
@@ -17,7 +17,7 @@ function draw() {
   moonX = lerp(moonX, mouseX || width / 2, 0.05);
   moonY = lerp(moonY, mouseY || height / 2 - 50, 0.05);
   drawMoonImage(moonX, moonY, moonSize);
-  for (let p of particles) { p.update(); p.display(); }
+  for (let p of particles) { p.pullAndAbsorb(moonX, moonY); p.update(); p.display(); }
 }
 
 function drawMoonImage(x, y, size) { if (moonImgLoaded && moonImg.complete) drawingContext.drawImage(moonImg, x - size / 2, y - size / 2, size, size); else { noStroke(); fill(220, 226, 240); circle(x, y, size); } }
@@ -28,6 +28,12 @@ class WaveParticle {
     this.vel = createVector(random(-1.2, 1.2), random(-0.4, 0.4)); this.acc = createVector(0, 0);
     let r = random(); this.size = r < 0.55 ? random(2, 5) : r < 0.88 ? random(6, 10) : random(11, 16);
     this.col = random(BLUE_PALETTE); this.waveAmp = random(6, 18); this.waveSpeed = random(0.02, 0.05);
+  }
+  pullAndAbsorb(mx, my) {
+    let dir = p5.Vector.sub(createVector(mx, my), this.pos);
+    let d = dir.mag(); dir.normalize();
+    if (d < 360) this.acc.add(dir.mult(moonPull));
+    if (d < moonSize / 2) { moonSize = min(maxSize, moonSize + moonPull * 0.25); this.reset(); }
   }
   update() {
     this.acc.x += cos(frameCount * this.waveSpeed + this.phaseOffset) * 0.035;
