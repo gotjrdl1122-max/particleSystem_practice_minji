@@ -22,8 +22,8 @@ function draw() {
   background(15, 20, 40);
   moonX = lerp(moonX, mouseX || width / 2, 0.05);
   moonY = lerp(moonY, mouseY || height / 2 - 50, 0.05);
-  for (let p of particles) { p.update(); p.display(); }
   drawMoonImage(moonX, moonY, moonSize);
+  for (let p of particles) { p.update(); p.display(); }
 }
 
 function drawMoonImage(x, y, size) {
